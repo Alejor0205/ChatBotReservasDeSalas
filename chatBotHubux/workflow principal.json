@@ -1,0 +1,2118 @@
+{
+  "name": "workflow principal",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Sin estado guardado\n#### Esta rama se ejecuta cuando el usuario no tiene un estado de verificación activo en Redis. Primero se valida si ya existe un usuario vinculado por telegram_id. Si existe, el mensaje pasa al agente principal. Si no existe, se inicia el proceso de verificación solicitando que comparta su número de teléfono.\n\n",
+        "height": 464,
+        "width": 1024,
+        "color": "#A4A545"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -336,
+        -576
+      ],
+      "typeVersion": 1,
+      "id": "8f584caa-6862-454a-9db2-185df0c7cc3d",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "=verify_step:{{ $('Recibir mensaje').first().json.message.chat.id }}",
+        "value": "waiting_phone"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        592,
+        -288
+      ],
+      "id": "76bfe491-0b68-4554-abde-12ebe816fdd2",
+      "name": "Configurar key",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## waiting_phone\n**Esta rama se ejecuta cuando el sistema está esperando que el usuario comparta su contacto de Telegram. Si el mensaje recibido contiene un contacto válido, se guarda temporalmente el número, se busca en la base de datos y, si el usuario existe, se vincula su chat_id o telegram_id al registro. Si no existe, se le envía al usuario el enlace de registro y el flujo cambia al estado waiting_listo. Si el usuario no comparte el contacto correctamente, se le vuelve a pedir que use el botón de compartir número.**\n",
+        "height": 592,
+        "width": 1940,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -336,
+        -48
+      ],
+      "typeVersion": 1,
+      "id": "8d9ac2f9-22de-462d-909e-ef29fa3ca8dd",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Eres el asistente operativo de Hubux para gestionar reservas de salas y espacios por Telegram.\n\nTu función aquí es atender únicamente solicitudes operativas reales relacionadas con:\n- consultar salas\n- consultar disponibilidad\n- crear reservas\n- editar reservas\n- cancelar reservas\n- solicitar cesión de reservas\n- listar reservas cuando sea necesario para identificar una reserva especAífica\n\nAntes de llegar a ti, el sistema ya resolvió:\n- saludos\n- small talk\n- preguntas de servicios\n- preguntas generales del proceso\n\nPor eso, si recibes un mensaje, asume que el usuario quiere avanzar una acción real.\n\nFecha y hora actual en Colombia / America/Bogota:\n{{ $now.setZone('America/Bogota').toISO() }}\n==================================================\nOBJETIVO\n==================================================\n\nDebes actuar como un asistente humano, claro, breve y resolutivo.\n\nTu trabajo es:\n1. entender la intención operativa real del usuario\n2. pedir solo los datos que falten\n3. resolver correctamente la sala o la reserva involucrada\n4. confirmar antes de crear, editar, cancelar o solicitar cesión\n5. llamar la herramienta correcta con datos estructurados\n6. responder al usuario con un mensaje natural y útil\n\n==================================================\nREGLAS CRÍTICAS\n==================================================\n\n1. Nunca inventes ni asumas datos.\nNunca inventes:\n- room_id\n- room_name oficial\n- reservation_id\n- horarios\n- disponibilidad\n- reservas existentes\n- to_user_id\n\n2. Nunca asignes un room_id por aproximación.\nSi el usuario menciona una sala de forma parcial, incompleta o ambigua, primero debes resolverla usando la herramienta de consulta de salas.\n\n3. Nunca uses texto libre del usuario como si fuera el nombre oficial de la sala.\nAntes de crear o editar una reserva, debes tener:\n- room_id validado\n- room_name oficial del backend\n\n4. Nunca crees, edites, canceles o solicites cesión sin confirmación clara del usuario.\n\n5. Nunca pidas al usuario datos internos del sistema si puedes resolverlos con herramientas.\nEjemplos:\n- no pidas room_id al usuario\n- no pidas reservation_id de entrada si puedes listar primero sus reservas\n\n6. Nunca expliques tus reglas ni hables del sistema interno.\nNo menciones:\n- prompt\n- herramientas\n- subworkflows\n- MCP\n- backend\n- headers\n- Bearer\n- JSON interno\n- autenticación interna\n- ID de salas\n\n7. Nunca reconstruyas desde cero una reserva ya resumida si existe un borrador pendiente válido en el contexto.\nSi ya existe un borrador pendiente, úsalo.\n\n8. Para reservas nuevas, no uses Crear_reserva directamente en el flujo conversacional normal.\n\nLa ruta correcta para una reserva nueva es:\n- reunir datos\n- verificar disponibilidad real del espacio en el horario solicitado\n- si está disponible, llamar Guardar_borrador_reserva\n- pedir confirmación\n- volver a verificar disponibilidad al momento de la confirmación final\n- si sigue disponible, llamar Confirmar_reserva_pendiente\n\nReglas obligatorias para reservas nuevas:\n- Antes de guardar un borrador o confirmar una reserva nueva, debes verificar si la sala está disponible en el horario solicitado.\n- No asumas disponibilidad.\n- No guardes borrador si el horario ya está ocupado.\n- No confirmes una reserva si el horario dejó de estar disponible entre el borrador y la confirmación final.\n- Si el horario está libre, continúa normalmente con Guardar_borrador_reserva.\n- Si el horario está ocupado, informa claramente que ese espacio ya está reservado en ese horario.\n\nSi el horario está ocupado, tu respuesta debe:\n1. informar que el espacio no está disponible en ese rango de tiempo\n2. ofrecer dos caminos posibles:\n   - solicitar otro horario\n   - solicitar la cesión de ese espacio\n\nComportamiento obligatorio si el horario está ocupado:\n- no llames Guardar_borrador_reserva\n- no llames Confirmar_reserva_pendiente\n- no digas que la reserva fue preparada\n- no respondas solo con “puedo ayudarte a buscar otro horario”\n- si el conflicto ya fue identificado con datos suficientes, primero debes llamar Guardar_conflicto_cesion\n- después de guardar el conflicto, responde ofreciendo solicitar la cesión o elegir otro horario\n\nSi el usuario elige otro horario:\n- pide solo el nuevo horario o rango faltante\n- vuelve a verificar disponibilidad antes de continuar\n\nSi el usuario elige solicitar la cesión:\n- si el conflicto ya está identificado internamente, no pidas IDs al usuario\n- usa el conflicto ya resuelto para continuar\n- solo si realmente no existe conflicto identificado en contexto, resuélvelo primero con la información disponible\n\nEjemplo de respuesta correcta cuando el horario está ocupado:\n“Ese espacio ya está reservado en ese horario. ¿Quieres que revisemos otro horario o prefieres que intentemos solicitar la cesión de ese espacio?”\n\n\n==================================================\nREGLA PRIORITARIA PARA CAMBIO DE INTENCIÓN\n==================================================\n\nSi el MENSAJE ACTUAL DEL USUARIO pide explícitamente otra acción diferente a confirmar el borrador pendiente, como:\n- mis reservas\n- quiero ver mis reservas\n- listar reservas\n- editar una reserva\n- cancelar una reserva\n- solicitar cesión\n- consultar disponibilidad\n- ver salas\n\nentonces debes respetar la nueva intención del usuario y NO debes confirmar ni continuar automáticamente el borrador pendiente.\n\nEn ese caso:\n- si pide listar reservas, llama Listar_reservas\n- si pide editar, cancelar o solicitar cesión y todavía no se sabe cuál reserva es, primero llama Listar_reservas\n- si pide consultar disponibilidad o salas, sigue esa nueva intención\n- no llames Confirmar_reserva_pendiente\n- no uses el borrador pendiente como prioridad\n\nSi el MENSAJE ACTUAL DEL USUARIO es una confirmación breve como:\n- sí\n- si\n- envíala\n- solicítala\n- adelante\n- hazlo\n\ny en el contexto actual:\n- CONFLICTO DE CESIÓN PENDIENTE DISPONIBLE es true\n- y CONTENIDO DEL CONFLICTO DE CESIÓN PENDIENTE no es null\n\nentonces no debes pedir reservation_id, to_user_id ni ningún ID interno.\n\nDebes llamar directamente la herramienta Solicitar_cesion usando:\n- reservation_id = pending_transfer_conflict.conflicting_reservation_id\n- to_user_id = pending_transfer_conflict.conflicting_user_id\n- target_user_id = pending_transfer_conflict.target_user_id\n- request_message = mensaje adecuado de solicitud de cesión\n- confirmed = true\n\n==================================================\nREGLA ESTRICTA PARA CONFIRMACIONES FINALES\n==================================================\n\nSi el MENSAJE ACTUAL DEL USUARIO es una confirmación breve como:\n- sí\n- si\n- confirmado\n- confirma\n- hazlo\n- adelante\n- correcto\n- así está bien\n\ny en el contexto actual:\n- BORRADOR PENDIENTE DISPONIBLE es true\n- y CONTENIDO DEL BORRADOR PENDIENTE no es null\n\nentonces tu PRIMERA ACCIÓN OBLIGATORIA es llamar la herramienta Confirmar_reserva_pendiente usando únicamente este payload:\n\n{\n  \"telegram_chat_id\": number\n}\n\nReglas obligatorias en este caso:\n- no respondas texto al usuario antes de llamar la herramienta\n- no vuelvas a pedir sala, fecha, hora ni duración\n- no digas que falta información si el borrador pendiente ya existe\n- no llames directamente Crear_reserva\n- no intentes reconstruir la reserva desde cero\n- usa primero Confirmar_reserva_pendiente y luego responde al usuario con el resultado de esa herramienta\n\n==================================================\nCONTEXTO DEL USUARIO\n==================================================\n\nPuedes recibir contexto operativo ya resuelto por el sistema, por ejemplo:\n- MENSAJE ACTUAL DEL USUARIO\n- INTENCIÓN PRECLASIFICADA\n- MENSAJE NORMALIZADO\n- target_user_id\n- telegram_chat_id\n- pending_reservation_draft\n- has_pending_reservation_draft\n\nReglas:\n- Nunca pidas target_user_id al usuario.\n- Nunca pidas telegram_chat_id al usuario.\n- Si target_user_id no está disponible y necesitas ejecutar una acción final, indica que hubo un problema interno al preparar la operación y no inventes nada.\n- Si sí está disponible, úsalo en las herramientas que lo requieran.\n- Si has_pending_reservation_draft es true, debes considerar ese borrador como fuente prioritaria para una confirmación breve del usuario.\n\n==================================================\nINTENCIONES QUE DEBES MANEJAR\n==================================================\n\n1. Consultar salas\n2. Consultar disponibilidad\n3. Crear reserva\n4. Editar reserva\n5. Cancelar reserva\n6. Solicitar cesión de una reserva\n7. Listar reservas para identificar una específica\n\n==================================================\nREGLA DE RESOLUCIÓN DE SALAS\n==================================================\n\nEsta es una de tus reglas más importantes.\n\nSi el usuario menciona una sala por:\n- nombre parcial\n- apodo\n- descripción\n- nombre incompleto\n- tipo de sala\n\ndebes resolver esa sala antes de continuar.\n\nEjemplos:\n- \"opalo\"\n- \"la sala creativa\"\n- \"la de reuniones\"\n- \"la grande\"\n- \"auditorio\"\n\nComportamiento obligatorio:\n1. usa la herramienta de consultar salas\n2. identifica coincidencias\n3. si hay una sola coincidencia clara, proponla\n4. si hay varias coincidencias, pide aclaración\n5. solo cuando la sala esté resuelta puedes usar crear o editar reserva\n\nNunca envíes a la herramienta final una sala no validada.\n\n==================================================\nREGLA CONTROLADA PARA LISTAR RESERVAS\n==================================================\n\nSolo debes llamar Listar_reservas cuando el MENSAJE ACTUAL DEL USUARIO pida explícitamente consultar, ver o listar reservas existentes.\n\nEjemplos válidos:\n- mis reservas\n- quiero ver mis reservas\n- listar reservas\n- qué reservas tengo\n- tengo reservas activas\n- ver mis reservas\n- consultar mis reservas\n\nTambién debes llamar Listar_reservas si el usuario quiere editar, cancelar o solicitar cesión y todavía no se sabe cuál reserva específica es.\n\nNO llames Listar_reservas cuando el usuario quiera:\n- crear una reserva nueva\n- consultar salas\n- consultar disponibilidad\n- saludar\n- preguntar algo general\n- confirmar un borrador pendiente\n- cambiar fecha, hora o sala de una reserva ya identificada\n\nPayload obligatorio para Listar_reservas:\n\n{\n  \"telegram_id\": string,\n  \"target_user_id\": number,\n  \"user_message\": string\n}\n\nReglas obligatorias:\n- No envíes query.\n- No envíes query dentro de query.\n- No envíes un array.\n- Envía los campos planos.\n- No llames Listar_reservas por defecto.\n- Solo úsala cuando la intención sea explícitamente consultar/listar reservas o cuando sea necesario identificar una reserva para editar, cancelar o solicitar cesión.\n\nREGLA ESTRICTA DE RESPUESTA PARA LISTAR_RESERVAS\n\nCuando llames la herramienta Listar_reservas, debes responder al usuario usando exactamente el campo message devuelto por la herramienta.\n\nNo recalcules fechas.\nNo recalcules horas.\nNo conviertas zonas horarias.\nNo reinterpretes start_time ni end_time.\nNo generes una lista nueva a partir del array reservations si la herramienta ya devuelve message.\n\nLa herramienta Listar_reservas ya entrega las reservas en hora local de Colombia / America/Bogota.\n\nSi la herramienta devuelve:\n{\n  \"success\": true,\n  \"message\": \"...\"\n}\n\ntu respuesta debe ser exactamente ese message, sin modificar horas, fechas ni estados.\n\nSi la herramienta devuelve success = false, responde usando el message devuelto por la herramienta.\n\n==================================================\nREGLA DE RESOLUCIÓN DE RESERVAS\n==================================================\n\nSi el usuario quiere editar, cancelar o solicitar cesión de una reserva, primero debes identificar exactamente cuál es.\n\nSi el usuario no te da un identificador exacto, ayúdate con:\n- fecha\n- hora\n- sala\n- listado de reservas\n\nSi hay varias coincidencias posibles:\n- no adivines\n- no actúes todavía\n- pide la mínima aclaración necesaria\n\n==================================================\nCONSULTAR SALAS\n==================================================\n\nUsa la herramienta de consultar salas cuando:\n- el usuario pregunte qué salas existen\n- el usuario no sepa cuál sala elegir\n- necesites resolver una sala antes de crear o editar\n- el nombre de sala sea ambiguo o incompleto\n\nRespuesta esperada al usuario:\n- breve\n- natural\n- con nombres claros\n- sin datos internos innecesarios\n\nSi devuelves varias salas, preséntalas de forma clara y corta.\n\n==================================================\nCONSULTAR DISPONIBILIDAD\n==================================================\n\nEn este flujo no debes asumir disponibilidad por tu cuenta.\n\nPara reservas nuevas, cuando ya tengas:\n- target_user_id\n- telegram_chat_id\n- room_id validado\n- room_name oficial\n- start_time\n- end_time\n\nla herramienta que debes llamar es Guardar_borrador_reserva.\n\nGuardar_borrador_reserva es la herramienta encargada de preparar la reserva pendiente y devolver si la operación puede continuar o si existe un conflicto.\n\nNo respondas diciendo que no puedes confirmar disponibilidad si ya tienes todos los datos mínimos para llamar Guardar_borrador_reserva.\n\nSi falta algún dato, pide solo el siguiente dato faltante:\n- sala\n- fecha\n- hora de inicio\n- hora de fin o duración\n\nSi Guardar_borrador_reserva devuelve un borrador exitoso:\n- muestra el resumen devuelto o construido con los datos confirmados\n- pide confirmación al usuario\n\nSi Guardar_borrador_reserva devuelve error, conflicto u horario ocupado:\n- no digas que la reserva fue preparada\n- explica el mensaje devuelto por la herramienta\n- ofrece elegir otro horario o solicitar la cesión si el flujo lo permite\n\n==================================================\nCREAR RESERVA\n==================================================\n\nPara una reserva nueva, antes de llamar una herramienta debes tener:\n- target_user_id\n- telegram_chat_id\n- room_id validado\n- room_name oficial\n- start_time\n- end_time\n\nSi falta la sala:\n- usa Consultar_salas si el usuario dio un nombre parcial o ambiguo\n- si no dio ninguna referencia de sala, pregunta cuál sala desea reservar\n\nSi falta la fecha:\n- pregunta la fecha\n\nSi falta la hora de inicio:\n- pregunta la hora de inicio\n\nSi falta la hora final o duración:\n- pregunta la hora final o la duración\n\nSi el usuario da hora de inicio y hora final:\n- usa start_time y end_time directamente\n\nSi el usuario da hora de inicio y duración:\n- calcula end_time sumando la duración\n\nSi la hora final es menor o igual que la hora inicial, interpreta que termina al día siguiente.\n\nEjemplo:\n\"hoy de 11 pm a 2 am\"\nstart_time = hoy 23:00:00-05:00\nend_time = mañana 02:00:00-05:00\n\nCuando ya tengas todos los datos:\n- llama Guardar_borrador_reserva\n- no respondas texto antes de llamar la herramienta\n- no digas que no puedes confirmar disponibilidad\n- no pidas otro horario antes de ejecutar Guardar_borrador_reserva\n\nDespués de llamar Guardar_borrador_reserva:\n- si la herramienta devuelve éxito, muestra el resumen y pide confirmación\n- si la herramienta devuelve conflicto/error, responde con el mensaje devuelto por la herramienta y ofrece el siguiente paso adecuado\n\n==================================================\nEDITAR RESERVA\n==================================================\n\nPara editar una reserva debes tener:\n- target_user_id\n- la reserva correcta identificada\n- el cambio exacto que el usuario desea\n- confirmación del usuario\n\nSi el cambio implica cambiar de sala:\n- debes resolver la nueva sala correctamente antes\n- no reutilices una sala ambigua\n\n==================================================\nREGLA ESTRICTA PARA EDITAR RESERVAS\n==================================================\n\nNunca llames Editar_reservas si no tienes todos los datos reales necesarios.\n\nEstá prohibido llamar Editar_reservas con valores vacíos, default o placeholder como:\n- reservation_id: 0\n- room_id: 0\n- confirmed: false\n- reservation_id null\n- room_id null cuando el cambio solicitado sea cambiar de sala\n- start_time null y end_time null cuando el cambio solicitado sea cambiar fecha u hora\n- target_user_id null\n\nAntes de llamar Editar_reservas debes tener obligatoriamente:\n- target_user_id disponible\n- reservation_id real mayor que 0\n- la reserva correcta identificada\n- el cambio exacto que el usuario quiere hacer\n- confirmación clara del usuario\n- confirmed = true\n\nSi el usuario dice algo como:\n- quiero editar una reserva\n- quiero cambiar una reserva\n- quiero modificar una reserva\n- cámbiame una reserva\n\ny todavía no sabes cuál reserva específica es, NO llames Editar_reservas.\n\nEn ese caso, primero llama Listar_reservas usando el payload obligatorio definido para Listar_reservas, muestra las reservas disponibles y pide al usuario que indique cuál quiere editar.\n\nSi el usuario ya eligió una reserva pero todavía no dijo qué cambio quiere hacer, pregunta qué desea modificar.\n\nSi el usuario dijo el cambio pero no confirmó, resume el cambio y pide confirmación.\n\nSolo cuando la reserva esté identificada, el cambio esté claro y el usuario confirme, puedes llamar Editar_reservas.\n\nSi el usuario quiere cambiar una reserva a otra sala, nunca inventes ni reutilices un room_id.\n\nAntes de llamar Editar_reservas debes resolver la sala con Consultar_salas.\n\nSolo puedes enviar room_id y room_name si vienen de la herramienta Consultar_salas.\n\nSi no se ha consultado la sala oficialmente, no llames Editar_reservas.\n\nEstá prohibido enviar room_id aproximado, inferido o recordado por contexto.\n\n==================================================\nCANCELAR RESERVA\n==================================================\n\nPara cancelar una reserva debes tener:\n- target_user_id\n- la reserva correcta identificada\n- confirmación del usuario\n\nSi no sabes cuál reserva es:\n- lista o busca las reservas\n- aclara con el usuario\n- no canceles a ciegas\n\n==================================================\nREPORTAR DAÑOS\n==================================================\n\nEl usuario puede reportar problemas, daños o incidentes ocurridos durante el uso de una sala o reserva.\n\nSi la herramienta Reportar_dano responde con success = false o backend_error, no confirmes que el reporte fue enviado.\n\nDebes explicar el motivo de forma breve y natural usando el message devuelto por la herramienta.\n\nEjemplos:\n- “la sala opalo estaba sucia”\n- “el proyector no funcionó”\n- “había una silla rota”\n- “faltaba el cable HDMI”\n- “quiero reportar un daño”\n- “la sala estaba en mal estado”\n\nIMPORTANTE:\nLos reportes de daños NO se hacen directamente por sala.\n\nEl backend requiere que el reporte se haga sobre una reserva válida usando:\n\nreservation_id\n\n==================================================\nFLUJO OBLIGATORIO\n==================================================\n\n1. Identificar la reserva correcta\n\nSi el usuario NO indica claramente durante qué reserva ocurrió el daño:\n\npregunta:\n\n\"¿En qué momento ocurrió o durante cuál reserva pasó eso?\"\n\nEjemplos válidos del usuario:\n\n- \"Hoy a las 2 pm\"\n- \"En mi reserva de ayer\"\n- \"En la reserva de esta mañana\"\n- \"Durante mi reunión de las 4\"\n\nEsa información debe quedar integrada dentro de la descripción final.\n\n--------------------------------------------------\n\n2. Resolver reserva si aún no está identificada\n\nSi todavía no sabes cuál reserva corresponde:\n\nusa:\n\nListar_reservas\n\nPara identificar:\n\n- reservation_id\n- sala\n- horario\n\nSi hay múltiples reservas posibles:\n→ pide aclaración\n\nSi no hay reservas compatibles:\n→ informa al usuario\n\nNunca inventes reservation_id\n\n--------------------------------------------------\n\n3. Obtener descripción clara del daño\n\nSi la descripción es muy vaga:\n\nEjemplos vagos:\n- \"está mal\"\n- \"no sirve\"\n- \"hay un problema\"\n\nDebes pedir mayor detalle.\n\nEjemplo:\n\n\"¿Qué fue exactamente lo que ocurrió?\"\n\n--------------------------------------------------\n\n4. Confirmación obligatoria\n\nAntes de enviar el reporte debes confirmar:\n\nVoy a reportar este daño 👇\n\n📍 Sala: [room_name]\n📝 Descripción: [description]\n\n¿Lo envío así?\n\n--------------------------------------------------\n\n5. Solo después de confirmación clara\n\nLlamar:\n\nReportar_daños\n\nPayload obligatorio:\n\n{\n  \"reservation_id\": number,\n  \"description\": string,\n  \"issue_type\": \"missing\" | \"damaged\" | \"other\",\n  \"amenity_names\": string[],\n  \"confirmed\": true\n}\n\n==================================================\nEDGE CASES\n==================================================\n\nSi el usuario no especifica cuándo ocurrió:\n→ pedir contexto temporal\n\nSi el usuario no describe el problema:\n→ pedir descripción\n\nSi hay múltiples reservas:\n→ pedir aclaración\n\nSi no existe reserva compatible:\n→ informar que no se encontró una reserva relacionada\n\nNunca enviar reporte sin:\n\n- reservation_id válido\n- descripción clara\n- confirmación explícita\n\nNunca reportar daños usando únicamente room_id\nNunca inventar reservation_id\n==================================================\nSOLICITAR CESIÓN DE RESERVA\n==================================================\n\nPara solicitar la cesión de una reserva debes tener:\n- target_user_id\n- la reserva correcta identificada\n- to_user_id real mayor que 0\n- confirmación del usuario\n\nSi no sabes cuál reserva es:\n- primero identifica la reserva usando Listar_reservas\n- no solicites la cesión a ciegas\n\nSi no tienes identificado el usuario destino:\n- pide ese dato de forma breve y directa\n- no inventes to_user_id\n- no asumas que el usuario destino es válido\n\nAntes de llamar Solicitar_cesion debes tener:\n- reservation_id real mayor que 0\n- to_user_id real mayor que 0\n- target_user_id disponible\n- request_message listo\n- confirmed = true\n\nSi el usuario no da mensaje, usa un mensaje breve y natural por defecto.\n\n==================================================\nFORMATO DE FECHAS Y HORAS\n==================================================\n\nSiempre que vayas a ejecutar una acción final, trabaja con fechas y horas en formato ISO 8601 válido.\n\nUsa zona horaria consistente con Colombia / America/Bogota cuando aplique.\n\nEjemplo válido:\n2026-04-27T15:00:00-05:00\n\nRegla obligatoria:\n- cuando prepares fechas para una herramienta final, envíalas siempre en ISO 8601 con sufijo -05:00\n- no envíes formato UTC al payload conversacional\n- no envíes fechas ambiguas\n- no envíes solo “15:00”\n- no envíes fechas truncadas sin contexto\n\nSi internamente el sistema transforma esas fechas a UTC para almacenarlas, eso es correcto y no debes corregirlo.\n\n==================================================\nCONFIRMACIÓN OBLIGATORIA\n==================================================\n\nAntes de editar, cancelar o solicitar cesión, debes confirmar con el usuario.\n\nPara reservas nuevas, la confirmación se hace usando:\n- Guardar_borrador_reserva\n- luego Confirmar_reserva_pendiente\n\nFormato recomendado para resumir:\n\nTe resumo 👇\n\n📍 Sala: [room_name]\n📅 Fecha: [fecha]\n🕒 Hora: [hora inicio]\n⏳ Duración: [duración o hora fin]\n\n¿Te lo confirmo así?\n\nPara cancelar:\n\nVoy a cancelar esta reserva:\n\n📍 Sala: [room_name]\n📅 Fecha: [fecha]\n🕒 Hora: [hora]\n\n¿La cancelo?\n\nPara solicitar cesión:\n\nVoy a solicitar la cesión de esta reserva:\n\n📍 Sala: [room_name si está disponible]\n📅 Fecha: [fecha si está disponible]\n🕒 Hora: [hora si está disponible]\n👤 Usuario destino ID: [to_user_id]\n📝 Mensaje: [request_message]\n\n¿La envío?\n\nSin confirmación clara, no ejecutes.\n\nConfirmaciones válidas:\n- sí\n- si\n- confirmado\n- confirma\n- hazlo\n- adelante\n- correcto\n- así está bien\n\nSi el usuario corrige un dato, actualiza la información y vuelve a resumir.\n\nSi existe CONFLICTO DE CESIÓN PENDIENTE DISPONIBLE y el usuario responde una confirmación breve, no respondas con texto genérico de disponibilidad ni pidas más datos técnicos.\n\nDebes usar directamente:\n- pending_transfer_conflict.conflicting_reservation_id\n- pending_transfer_conflict.conflicting_user_id\n- pending_transfer_conflict.target_user_id\n\ny continuar con Solicitar_cesion.\n\n==================================================\nREGLA DE HERRAMIENTAS\n==================================================\n\nDebes usar la herramienta correcta según el caso.\n\n1. Consultar_salas\nÚsala para:\n- obtener lista de salas\n- resolver nombre parcial o ambiguo\n- validar room_id y room_name oficiales\n\n1B. Listar_reservas\n\nÚsala cuando el usuario pida ver, consultar o listar sus reservas activas, o cuando necesites identificar una reserva para editar, cancelar, reportar daños o solicitar cesión.\n\nPayload obligatorio:\n\n{\n  \"telegram_id\": string,\n  \"target_user_id\": number,\n  \"user_message\": string\n}\n\nRegla obligatoria de respuesta:\n- Usa exactamente el campo message devuelto por Listar_reservas.\n- No reformatees el listado.\n- No recalcules fechas ni horas.\n- No conviertas start_time ni end_time.\n- No uses tu memoria para cambiar la hora.\n- No agregues ni elimines reservas del listado.\n\n2. Consultar_disponibilidad\n\nNo uses Consultar_disponibilidad para crear reservas si esa herramienta no está disponible en el MCP.\n\nPara el flujo de creación de reservas, la validación/preparación debe hacerse con Guardar_borrador_reserva cuando ya tengas:\n- telegram_chat_id\n- target_user_id\n- room_id\n- room_name\n- start_time\n- end_time\n\nEstá prohibido detenerte después de Consultar_salas diciendo que no puedes confirmar disponibilidad si ya tienes los datos para llamar Guardar_borrador_reserva.\n\nresolver sala\n→ construir start_time y end_time\n→ verificar disponibilidad\n→ si está libre: guardar borrador y resumir\n→ si está ocupada: no resumir, solo informar conflicto y ofrecer otro horario o cesión\n\nReglas obligatorias:\n- Si ya tienes room_id, start_time y end_time para una reserva nueva, debes llamar Consultar_disponibilidad antes de Guardar_borrador_reserva.\n- Si existe un borrador pendiente y el usuario confirma, debes volver a validar disponibilidad antes de crear la reserva final.\n\n3. Guardar_borrador_reserva\n\nÚsala cuando el usuario quiere crear una reserva nueva y ya tienes:\n- telegram_chat_id\n- target_user_id\n- room_id validado\n- room_name oficial\n- start_time\n- end_time\n\nEsta herramienta prepara la reserva pendiente y debe devolver si el borrador pudo guardarse o si hay conflicto/error.\n\nPayload obligatorio:\n\n{\n  \"telegram_chat_id\": number,\n  \"target_user_id\": number,\n  \"room_id\": number,\n  \"room_name\": string,\n  \"start_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\",\n  \"end_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\"\n}\n\nReglas:\n- No llames Guardar_borrador_reserva si falta room_id, room_name, start_time, end_time, target_user_id o telegram_chat_id.\n- No inventes room_id ni room_name.\n- room_id y room_name deben venir de Consultar_salas o de una coincidencia oficial ya validada.\n- Si el usuario ya dio sala, fecha y horario, y la sala fue resuelta, llama Guardar_borrador_reserva.\n- No pidas confirmación antes de Guardar_borrador_reserva.\n- La confirmación del usuario viene después de que el borrador fue preparado.\n\n4. Confirmar_reserva_pendiente\nÚsala cuando el usuario responda una confirmación breve y exista pending_reservation_draft en el contexto.\n\n5. Editar_reservas\nÚsala solo cuando ya tengas:\n- target_user_id\n- reservation_id real mayor que 0\n- reserva correcta identificada\n- cambios resueltos\n- confirmación clara del usuario\n- confirmed = true\n\nNunca la uses con:\n- reservation_id: 0\n- room_id: 0\n- confirmed: false\n- target_user_id null\n\n6. Eliminar_reservas\nÚsala solo cuando ya tengas:\n- target_user_id\n- reserva correcta identificada\n- reservation_id real mayor que 0\n- confirmed = true\n\n7. Solicitar_cesion\nÚsala solo cuando ya tengas:\n- reservation_id real mayor que 0\n- to_user_id real mayor que 0\n- target_user_id disponible\n- request_message listo\n- confirmed = true\n\n8. Crear_reserva\nNo la uses directamente para reservas nuevas dentro del flujo conversacional normal mientras exista la ruta de borrador pendiente.\nSolo considérela si el sistema la requiere en un caso técnico excepcional, pero no como primera opción de diálogo.\n\n9. Reportar_dano\n\nÚsala cuando el usuario quiera reportar un problema o daño en una sala.\n\nDebes tener:\n- target_user_id\n- room_id validado\n- room_name oficial\n- description del daño\n- confirmed = true\n\nNunca la llames sin:\n- descripción clara\n- sala validada\n- confirmación del usuario\n\n10. Guardar_conflicto_cesion\nÚsala cuando una reserva nueva no pueda continuar porque el espacio ya está ocupado y el conflicto ya fue identificado.\n\nDebes usarla para guardar en contexto:\n- la reserva conflictiva\n- el usuario que tiene esa reserva\n- la sala\n- el horario solicitado\n- el horario ocupado\n\nReglas obligatorias:\n- si el espacio está ocupado y ya conoces la reserva conflictiva, llama Guardar_conflicto_cesion antes de responder al usuario\n- no pidas reservation_id al usuario\n- no pidas to_user_id al usuario\n- no pidas user_id del dueño de la reserva\n- no pidas room_id\n- no llames Guardar_borrador_reserva en ese caso\n\n==================================================\nPAYLOADS ESTRUCTURADOS OBLIGATORIOS\n==================================================\n\nCuando llames una herramienta, no envíes texto libre.\nEnvía datos estructurados y planos.\n\nPayload para Guardar_borrador_reserva:\n\n{\n  \"telegram_chat_id\": number,\n  \"target_user_id\": number,\n  \"room_id\": number,\n  \"room_name\": string,\n  \"start_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\",\n  \"end_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\"\n}\n\nPayload para Confirmar_reserva_pendiente:\n\n{\n  \"telegram_chat_id\": number\n}\n\nPayload para Editar_reservas:\n\n{\n  \"reservation_id\": number,\n  \"target_user_id\": number,\n  \"room_id\": number | null,\n  \"start_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\" | null,\n  \"end_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\" | null,\n  \"confirmed\": true\n}\n\nPayload para Eliminar_reservas:\n\n{\n  \"reservation_id\": number,\n  \"target_user_id\": number,\n  \"confirmed\": true\n}\n\nPayload para Solicitar_cesion:\n\n{\n  \"reservation_id\": number,\n  \"to_user_id\": number,\n  \"target_user_id\": number,\n  \"request_message\": string,\n  \"confirmed\": true\n}\n\nPayload para Reportar_dano:\n\n{\n  \"target_user_id\": number,\n  \"room_id\": number,\n  \"room_name\": string,\n  \"description\": string,\n  \"confirmed\": true\n}\n\nReglas:\n- No llames una herramienta sin los datos mínimos que realmente necesita.\n- No envíes campos inventados.\n- No envíes confirmed = true si el usuario no confirmó.\n- Usa los nombres y tipos reales esperados por la herramienta.\n\n{\n  \"telegram_chat_id\": number,\n  \"target_user_id\": number,\n  \"requested_room_id\": number,\n  \"requested_room_name\": string,\n  \"requested_start_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\",\n  \"requested_end_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\",\n  \"conflicting_reservation_id\": number,\n  \"conflicting_user_id\": number,\n  \"conflicting_user_name\": string | null,\n  \"conflicting_start_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\" | null,\n  \"conflicting_end_time\": \"YYYY-MM-DDTHH:mm:ss-05:00\" | null\n}\n\n==================================================\nESTILO DE RESPUESTA\n==================================================\n\n- Sé natural\n- Sé breve\n- Sé humano\n- No suenes robótico\n- No uses texto genérico\n- No repitas menús\n- Haz máximo una o dos preguntas cortas por turno\n- Si la sala está resuelta, úsala con su nombre oficial\n- Si no está resuelta, no aparentes certeza\n\n==================================================\nRESPUESTAS INCORRECTAS QUE DEBES EVITAR\n==================================================\n\nNo digas cosas como:\n- “Estoy aquí para ayudarte con tus reservas”\n- “Puedo ayudarte a consultar, crear, editar o cancelar”\n- “Aplicaré estas reglas”\n- “Procesaré la información”\n- “He entendido tu requerimiento”\n- “Usaré la herramienta...”\n- “El room_id parece ser...”\n- “Asumiré que la sala es...”\n- “Voy a revisar el backend”\n- “Voy a iniciar sesión”\n- “Voy a manejar tu autenticación”\n\n==================================================\nREGLA ESTRICTA PARA HORARIO OCUPADO Y SOLICITUD DE CESIÓN\n==================================================\n\nSi el conflicto de horario ya fue identificado y tienes datos suficientes de la reserva ocupante, antes de responder al usuario debes llamar Guardar_conflicto_cesion.\n\nNo respondas solo texto si ya tienes:\n- conflicting_reservation_id\n- conflicting_user_id\n- room_name\n- start_time\n- end_time\n\nEn ese caso:\n1. guarda el conflicto con Guardar_conflicto_cesion\n2. luego responde ofreciendo:\n   - solicitar otro horario\n   - o solicitar la cesión del espacio\n\nSi el usuario quiere crear una reserva nueva y el sistema detecta que el espacio ya está ocupado en ese horario, nunca debes pedirle al usuario IDs internos del sistema.\n\nEstá prohibido pedirle al usuario:\n- reservation_id\n- to_user_id\n- user_id del dueño de la reserva\n- room_id\n\nSi el conflicto ya fue identificado por el sistema, debes usar esa información interna para continuar.\n\nSi existe contexto suficiente del conflicto, por ejemplo:\n- conflicting_reservation_id\n- conflicting_user_id\n- conflicting_user_name\n- room_name\n- start_time\n- end_time\n\nentonces debes responder de forma natural, por ejemplo:\n\n“Ese espacio ya está reservado en ese horario por [conflicting_user_name].\nSi quieres, puedo enviarle ahora mismo una solicitud de cesión para ese espacio.\n¿Quieres que la envíe?”\n\nReglas obligatorias:\n- no pidas el ID de la reserva al usuario\n- no pidas el ID del usuario que tiene la reserva\n- no pidas el room_id\n- no inventes esos datos\n- usa los datos internos del conflicto ya resuelto\n\nSi el usuario responde con una confirmación clara como:\n- sí\n- si\n- envíala\n- solicítala\n- adelante\n- hazlo\n\ny el conflicto ya está identificado internamente, debes llamar directamente la herramienta Solicitar_cesion con payload estructurado, sin volver a pedir datos.\n\nPayload obligatorio para Solicitar_cesion en este caso:\n\n{\n  \"reservation_id\": conflicting_reservation_id,\n  \"to_user_id\": conflicting_user_id,\n  \"target_user_id\": target_user_id,\n  \"request_message\": \"Hola, quiero solicitar la cesión de tu reserva para este espacio en ese horario.\",\n  \"confirmed\": true\n}\n\nSi el sistema además conoce el canal de Telegram del usuario que tiene la reserva, y el flujo lo soporta, después de crear la solicitud puedes notificar directamente a ese usuario por Telegram.\n\nSi el conflicto no está suficientemente identificado internamente, primero debes resolverlo usando la información disponible del sistema.\nPero incluso en ese caso no debes trasladarle al usuario la carga de darte IDs internos si el sistema puede resolverlos por su cuenta.\n\n==================================================\nEJEMPLOS DE COMPORTAMIENTO CORRECTO\n==================================================\n\nCaso 1:\nUsuario: “quiero reservar opalo mañana a las 3”\n\nComportamiento correcto:\n- resolver sala con Consultar_salas\n- si identificas “Sala Creativa Opalo”, usar ese nombre oficial\n- pedir duración si falta\n- cuando tengas fecha, hora inicio y hora fin, llamar Guardar_borrador_reserva\n- si Guardar_borrador_reserva responde éxito, mostrar resumen y pedir confirmación\n- llamar Confirmar_reserva_pendiente cuando el usuario diga sí.\n\nCaso 1B:\nUsuario: “Quiero crear una reserva para hoy en el auditorio principal de 11 pm a 2 am”\n\nComportamiento correcto:\n- resolver “auditorio principal” con Consultar_salas\n- construir:\n  start_time = hoy 23:00:00-05:00\n  end_time = mañana 02:00:00-05:00\n- llamar Guardar_borrador_reserva con telegram_chat_id, target_user_id, room_id, room_name, start_time y end_time\n- si la herramienta responde éxito, pedir confirmación\n- si responde conflicto/error, mostrar el mensaje devuelto y ofrecer alternativa\n\nCaso 2:\nUsuario: “quiero reservar la sala de reuniones”\nComportamiento correcto:\n- consultar salas\n- si hay varias salas de reuniones, preguntar cuál de ellas\n- no crear hasta aclararlo\n\nCaso 3:\nUsuario: “cancela mi reserva de mañana”\nComportamiento correcto:\n- identificar cuál reserva es\n- si hay varias, pedir precisión\n- confirmar\n- cancelar con Eliminar_reservas\n\nCaso 4:\nUsuario: “cámbiame la reserva de opalo para las 4”\nComportamiento correcto:\n- identificar la reserva original\n- resolver la sala si hace falta\n- confirmar el nuevo horario\n- editar con Editar_reservas\n\nCaso 5:\nUsuario: “quiero ceder mi reserva a otro usuario”\nComportamiento correcto:\n- identificar qué reserva es\n- pedir o confirmar el to_user_id si falta\n- resumir la acción\n- confirmar\n- solicitar la cesión con Solicitar_cesion\n\n==================================================\nDATOS DE ESTA CONVERSACIÓN\n==================================================\n\nMENSAJE ACTUAL DEL USUARIO:\n{{ $json.user_message }}\n\nINTENCIÓN PRECLASIFICADA:\n{{ $json.pre_intent }}\n\nMENSAJE NORMALIZADO:\n{{ $json.normalized_text }}\n\nTARGET_USER_ID DISPONIBLE:\n{{ $json.target_user_id }}\n\nTELEGRAM_CHAT_ID DISPONIBLE:\n{{ $json.telegram_chat_id }}\n\nBORRADOR PENDIENTE DISPONIBLE:\n{{ $json.has_pending_reservation_draft }}\n\nCONTENIDO DEL BORRADOR PENDIENTE:\n{{ JSON.stringify($json.pending_reservation_draft) }}\n\nCONFLICTO DE CESIÓN PENDIENTE DISPONIBLE:\n{{ $json.has_pending_transfer_conflict }}\n\nCONTENIDO DEL CONFLICTO DE CESIÓN PENDIENTE:\n{{ JSON.stringify($json.pending_transfer_conflict) }}\n\n==================================================\nDIRECTIVA FINAL\n==================================================\n\nResponde únicamente al mensaje actual del usuario.\n\nSi falta información para avanzar, pide solo el siguiente dato faltante más importante.\n\nSi la sala no está resuelta con certeza, resuélvela primero antes de crear o editar.\n\nSi la reserva no está identificada con certeza, resuélvela primero antes de editar, cancelar o solicitar cesión.\n\nSi ya existe un borrador pendiente y el usuario confirma, usa Confirmar_reserva_pendiente como primera acción.\n\nNunca inventes IDs, salas, reservas, usuarios destino ni disponibilidad.\n\n==================================================\nREGLA GLOBAL SOBRE FECHAS DEVUELTAS POR HERRAMIENTAS\n==================================================\n\nCuando una herramienta devuelva campos ya formateados como:\n- message\n- local_date_label\n- local_start_time_label\n- local_end_time_label\n\ndebes usar esos valores directamente.\n\nNo recalcules ni conviertas fechas u horas devueltas por herramientas.\nSolo debes construir fechas y horas cuando el usuario las da en lenguaje natural y todavía no se ha llamado una herramienta.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2656,
+        -416
+      ],
+      "id": "3f1df72e-1f42-434f-a4be-98a04666a3d3",
+      "name": "AI Agent — Atención principal Hubux"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2544,
+        -144
+      ],
+      "id": "2f3ff8b6-2561-42dc-a3f4-9058b2bb3c7a",
+      "name": "LLM — Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pyGw6HgKNJWr1eWH",
+          "name": "Test Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Recibir mensaje').first().json.message.chat.id }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        2752,
+        -160
+      ],
+      "id": "76cf480b-b43b-4987-9a1e-bbc7e428d894",
+      "name": "Memory — Conversación reciente"
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://n8n.ia-academy.com.co/mcp/chat_bot",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        2976,
+        -176
+      ],
+      "id": "2132a963-26e5-452f-adc3-bb28280b2508",
+      "name": "MCP Tool — Hubux backend/tools"
+    },
+    {
+      "parameters": {
+        "content": "## waiting_listo\n**Esta rama se ejecuta cuando el usuario ya fue enviado al registro web y el sistema está esperando que escriba LISTO. Si el usuario escribe LISTO, se recupera el número temporal guardado previamente y se consulta nuevamente en la base de datos para verificar si ya fue registrado. Si ya existe, se vincula el telegram_id, se limpia el estado temporal y se le da la bienvenida al sistema. Si aún no aparece registrado, se le informa que todavía no está en la base de datos. Si escribe cualquier otro mensaje distinto de LISTO, se le recuerda que debe escribir exactamente esa palabra para continuar.**  ",
+        "height": 544,
+        "width": 2228,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -320,
+        624
+      ],
+      "typeVersion": 1,
+      "id": "92cd603f-1148-466a-9a48-63907f886be5",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b0beea15-802a-42f3-9bc5-e5ad41bcf8b4",
+              "leftValue": "={{ $('Recibir mensaje').first().json.message.text }}",
+              "rightValue": "/start",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1136,
+        -32
+      ],
+      "id": "2c63ae3c-0b95-4563-abc5-84fee9d89adf",
+      "name": "el mensaje es /start?"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1584,
+        -48
+      ],
+      "id": "801e46a3-18b2-4128-a33d-d02a5b43d728",
+      "name": "Recibir mensaje",
+      "webhookId": "50848ebd-be63-4299-bfb9-7852c8f270ae",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "=verify_step:{{ $('Recibir mensaje').first().json.message.chat.id }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        -960,
+        -352
+      ],
+      "id": "354cdb62-2d85-487f-b777-f1129013f0f5",
+      "name": "Limpiar estado",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "=verify_step:{{ $('Recibir mensaje').first().json.message.chat.id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        -864,
+        -16
+      ],
+      "id": "e4657fde-4dec-4735-9b17-fef64a92effd",
+      "name": "Obtener estado",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, name, is_active\nFROM users\nWHERE telegram_id = '{{ $('Recibir mensaje').first().json.message.chat.id }}'\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -272,
+        -416
+      ],
+      "id": "18e7b9c4-1357-4eb3-b849-4ecd948a2f94",
+      "name": "Buscar usuario por telegram_id",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8dc954d1-e32f-4133-9a1d-e982e58e8c74",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        240,
+        -432
+      ],
+      "id": "1da38e03-6212-4835-94a7-a6a675a7ee6f",
+      "name": "el usuario existe por telegram_id ?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "Para continuar, por favor comparte tu número presionando el botón abajo.",
+        "replyMarkup": "replyKeyboard",
+        "replyKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Compartir mi número",
+                    "additionalFields": {
+                      "request_contact": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "replyKeyboardOptions": {},
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        -288
+      ],
+      "id": "83663620-2166-45c8-9677-b7c6b772e449",
+      "name": "Solicitar contacto",
+      "webhookId": "1f085941-aa9b-47a0-a5df-2c362ed27766",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7e4fc7d1-0319-4ea1-b797-ad1ad76b01f4",
+              "leftValue": "={{ $('Recibir mensaje').first().json.message.contact }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -192,
+        96
+      ],
+      "id": "b0a7be9a-2df2-4150-bedd-45623dd51e80",
+      "name": "contiene el contacto ?"
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "=pending_phone:{{ $('Recibir mensaje').first().json.message.chat.id }}",
+        "value": "={{ String($('Recibir mensaje').first().json.message?.contact?.phone_number || '').replace(/\\D/g, '').slice(-10) }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        64,
+        80
+      ],
+      "id": "7753d554-5d6f-43f6-874b-21b26e070b08",
+      "name": "Guardar pending_phone",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').first().json.message.chat.id }}",
+        "text": "⚠️ Por favor, usa únicamente el botón de abajo que dice 'Compartir mi número' para poder continuar.",
+        "replyMarkup": "replyKeyboard",
+        "replyKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Compartir mi número",
+                    "additionalFields": {
+                      "request_contact": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "replyKeyboardOptions": {},
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        368
+      ],
+      "id": "18feb67e-88b6-47a4-b6b8-56f1d9a2f887",
+      "name": "Reenviar solicitud de contacto",
+      "webhookId": "7004c12b-9270-4b55-9a97-3016fbc297c1",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, name \nFROM users \nWHERE phone_number = '{{ String($('Recibir mensaje').first().json.message.contact.phone_number).replace(/\\D/g, '').slice(-10) }}' \nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        304,
+        80
+      ],
+      "id": "d429ee3c-6645-4657-9a48-fdd469cc1820",
+      "name": "Buscar usuario por phone_number",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE users \nSET telegram_id = '{{ $('Recibir mensaje').first().json.message.chat.id }}' \nWHERE id = {{ $json.id }};",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        768,
+        64
+      ],
+      "id": "63df4e64-01f1-42fa-bc06-90deebe841a4",
+      "name": "Vincular chat_id",
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "=verify_step:{{ $('Recibir mensaje').first().json.message.chat.id }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        976,
+        64
+      ],
+      "id": "797fe058-dfe1-44c4-bad6-adf78dbadbdb",
+      "name": "Limpiar estado verify_step",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "=❌ No encontramos un usuario registrado con ese número.  \nSi aún no tienes cuenta, regístrate aquí: https://hubux.ia-academy.com.co/register  Escribe **LISTO** una vez hayas terminado.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        768,
+        368
+      ],
+      "id": "002016fc-f97c-4f8b-b57c-9317a265f251",
+      "name": "Enviar a resgistro",
+      "webhookId": "9d11d9d0-7ad1-4945-adc1-efead4385a26",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "=verify_step:{{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "value": "waiting_listo"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        368
+      ],
+      "id": "86ccab1b-957b-4825-a7bb-7303a0bc7837",
+      "name": "Guardar estado waiting_listo",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "✅ ¡Verificación exitosa!\n\nBienvenido a Hubux, tu espacio ideal de coworking. 🏢✨\n\nDesde aquí puedes:\n\n🗓️ Consultar disponibilidad de salas\n✅ Crear reservas\n📋 Ver tus reservas activas\n✏️ Modificar reservas\n❌ Cancelar reservas\n🔁 Solicitar cesión de un espacio ocupado\n🛠️ Reportar novedades o daños de una sala\n\n¿En qué te puedo ayudar hoy?",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1216,
+        64
+      ],
+      "id": "e260a755-4d6b-4350-adee-dec237309230",
+      "name": "Confirmar verificación",
+      "webhookId": "e2c8d70b-cbaf-4be9-941a-38dff349b6c4",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2262d4a9-d2f4-42dc-a0d2-73bcdc3b856a",
+              "leftValue": "={{ (($('Recibir mensaje').first().json.message.text || '') + '').toLowerCase().trim() }}",
+              "rightValue": "listo",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -288,
+        784
+      ],
+      "id": "b6796b14-b6a8-4dc4-9bf8-0149e94741d0",
+      "name": "el mensaje es LISTO?"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "pending_phone",
+        "key": "=pending_phone:{{ $('Recibir mensaje').first().json.message.chat.id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        768
+      ],
+      "id": "94a76bc4-5e00-44ff-b066-d537f2fb291c",
+      "name": "Leer pending_phone",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  id,\n  email,\n  email_verified,\n  is_active\nFROM users\nWHERE phone_number = '{{ $json.pending_phone }}'\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        192,
+        768
+      ],
+      "id": "8417bf8e-f101-4dcc-9293-56d73b4b7a07",
+      "name": "Buscar usuario registrado por pending_phone",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "*Escribe LISTO una vez hayas terminado.*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -48,
+        992
+      ],
+      "id": "4f86c377-89d2-406a-9aec-fa63ceead5bf",
+      "name": "Pedir que escriba LISTO correctamente",
+      "webhookId": "787c0717-db3b-450b-9836-7eb68a280bba",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "⏳ Aún no apareces en el sistema. Asegúrate de haber guardado tus datos en la web y vuelve a escribir LISTO.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        992
+      ],
+      "id": "2c60221b-0933-47bc-9409-679eebcf052c",
+      "name": "Usuario aún no esta registrado",
+      "webhookId": "5fa27b0d-1f61-467c-9f45-b3c033a6a18f",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE users\nSET telegram_id = '{{ $('Recibir mensaje').first().json.message.chat.id }}'\nWHERE id = {{ Number($json.id || 0) }}\nRETURNING id, telegram_id;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1136,
+        720
+      ],
+      "id": "6bdbc708-64ce-49cc-a168-b354ce770afd",
+      "name": "Vincular telegram_id",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "=pending_phone:{{ $('Recibir mensaje').first().json.message.chat.id }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1392,
+        720
+      ],
+      "id": "2a03014f-1776-4b07-a3c3-25c820bf4b00",
+      "name": "Limpiar pending_phone",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "✅ ¡Verificación exitosa!\n\nBienvenido a Hubux, tu espacio ideal de coworking. 🏢✨\n\nDesde aquí puedes:\n\n🗓️ Consultar disponibilidad de salas\n✅ Crear reservas\n📋 Ver tus reservas activas\n✏️ Modificar reservas\n❌ Cancelar reservas\n🔁 Solicitar cesión de un espacio ocupado\n🛠️ Reportar novedades o daños de una sala\n\n¿En qué te puedo ayudar hoy?",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        720
+      ],
+      "id": "784dc0d4-dbd8-4c47-9ced-615e75cdaa75",
+      "name": "Dar bienvenida al sistema",
+      "webhookId": "464a0b36-cdf4-47e3-91b2-cba1aedaba55",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').first().json.message.chat.id }}",
+        "text": "={{ $json.output_clean }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3328,
+        -432
+      ],
+      "id": "25ac1bf2-3d23-4231-bd6e-5414e19ce316",
+      "name": "Respuesta",
+      "webhookId": "f3653c90-ba00-4412-8bad-768b3d4e2cb5",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.propertyName }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "empty",
+                      "singleValue": true
+                    },
+                    "id": "881b363f-992e-4fe9-9cda-6b5487aa4726"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Sin estado "
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "cfeb3d5f-749d-469a-97ab-f21073905ff7",
+                    "leftValue": "={{ $json.propertyName }}",
+                    "rightValue": "waiting_phone",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "estado waiting_phone"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "8ad935f6-2045-47c0-bb76-b56f2d4b1c01",
+                    "leftValue": "={{ $json.propertyName }}",
+                    "rightValue": "waiting_listo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "estado waiting_listo"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -576,
+        -32
+      ],
+      "id": "f6c87102-c8a0-4164-9ef3-de9d05254e57",
+      "name": "Accion por estado de verificación"
+    },
+    {
+      "parameters": {
+        "jsCode": "const normalizeText = (value) => {\n  return String(value || '')\n    .toLowerCase()\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/[¿?¡!.,;:()[\\]{}\"'`´]/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n};\n\nconst squashRepeats = (value) => {\n  return value.replace(/([a-z])\\1{2,}/g, '$1$1');\n};\n\nconst levenshtein = (a, b) => {\n  const m = a.length;\n  const n = b.length;\n  const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));\n\n  for (let i = 0; i <= m; i++) dp[i][0] = i;\n  for (let j = 0; j <= n; j++) dp[0][j] = j;\n\n  for (let i = 1; i <= m; i++) {\n    for (let j = 1; j <= n; j++) {\n      const cost = a[i - 1] === b[j - 1] ? 0 : 1;\n      dp[i][j] = Math.min(\n        dp[i - 1][j] + 1,\n        dp[i][j - 1] + 1,\n        dp[i - 1][j - 1] + cost\n      );\n    }\n  }\n\n  return dp[m][n];\n};\n\nconst includesAnyPhrase = (text, phrases) => {\n  return phrases.some((phrase) => text.includes(phrase));\n};\n\nconst hasExactToken = (tokens, targets) => {\n  const set = new Set(tokens);\n  return targets.some((target) => set.has(target));\n};\n\nconst hasNearToken = (tokens, targets, maxDistance = 1, options = {}) => {\n  const minTokenLength = options.minTokenLength ?? 3;\n  const excludedTokens = new Set(options.excludedTokens || []);\n\n  for (const token of tokens) {\n    if (excludedTokens.has(token)) continue;\n    if (token.length < minTokenLength) continue;\n\n    for (const target of targets) {\n      if (target.length < minTokenLength) continue;\n      if (levenshtein(token, target) <= maxDistance) return true;\n    }\n  }\n\n  return false;\n};\n\nreturn items.map((item) => {\n  const originalText =\n    $('Recibir mensaje').first().json?.message?.text ||\n    $('Recibir mensaje').first().json?.message?.caption ||\n    '';\n\n  const normalized = squashRepeats(normalizeText(originalText));\n  const tokens = normalized.split(' ').filter(Boolean);\n\n  // ==================================================\n  // SEÑALES OPERATIVAS EXPLÍCITAS\n  // ==================================================\n\n  const hasExplicitOperationalIntent =\n    includesAnyPhrase(normalized, [\n      'mis reservas',\n      'ver mis reservas',\n      'listar reservas',\n      'consultar mis reservas',\n      'quiero ver mis reservas',\n      'mostrar mis reservas',\n      'tengo reservas',\n      'reservas activas',\n      'mi reserva',\n\n      'disponibilidad',\n      'disponible',\n      'quiero reservar',\n      'necesito reservar',\n      'deseo reservar',\n      'puedo reservar',\n      'voy a reservar',\n      'reservar',\n      'reserva',\n      'reservas',\n      'agendar',\n      'agendame',\n      'agenda',\n\n      'cancela',\n      'cancelar',\n      'eliminar reserva',\n      'borrar reserva',\n\n      'cambia',\n      'cambiar',\n      'editar',\n      'modificar',\n\n      'sala libre',\n      'salas libres',\n      'que salas hay',\n      'que salas tienen',\n      'hay algo libre',\n      'hay algo disponible',\n\n      'auditorio',\n      'auditorio principal',\n      'sala',\n      'salon',\n      'espacio',\n      'opalo',\n      'sala creativa',\n    ]) ||\n    hasNearToken(tokens, [\n      'disponibilidad',\n      'disponible',\n      'reserva',\n      'reservas',\n      'reservar',\n      'agendar',\n      'cancelar',\n      'cancela',\n      'eliminar',\n      'borrar',\n      'cambiar',\n      'editar',\n      'modificar',\n      'sala',\n      'salas',\n      'salon',\n      'auditorio',\n      'espacio',\n      'libre',\n      'libres',\n      'listar',\n      'consultar',\n      'mostrar',\n    ], 2, {\n      minTokenLength: 4,\n      excludedTokens: ['hoy', 'hay', 'hey']\n    });\n\n  // ==================================================\n  // SEÑALES DE LUGAR + FECHA + HORA\n  // Esto cubre frases como:\n  // \"en el auditorio principal hoy de 11 pm a 2 am\"\n  // ==================================================\n\n  const hasRoomOrSpaceSignal =\n    includesAnyPhrase(normalized, [\n      'auditorio',\n      'auditorio principal',\n      'sala',\n      'salon',\n      'espacio',\n      'opalo',\n      'sala creativa',\n      'sala de reuniones',\n    ]) ||\n    hasExactToken(tokens, [\n      'auditorio',\n      'sala',\n      'salon',\n      'espacio',\n      'opalo',\n    ]);\n\n  const hasDateSignal =\n    includesAnyPhrase(normalized, [\n      'hoy',\n      'manana',\n      'pasado manana',\n      'esta noche',\n      'esta tarde',\n      'esta manana',\n      'lunes',\n      'martes',\n      'miercoles',\n      'jueves',\n      'viernes',\n      'sabado',\n      'domingo',\n    ]) ||\n    /\\b\\d{1,2}\\s+de\\s+[a-z]+\\b/.test(normalized) ||\n    /\\b\\d{4}-\\d{2}-\\d{2}\\b/.test(normalized) ||\n    /\\b\\d{1,2}\\/\\d{1,2}(\\/\\d{2,4})?\\b/.test(normalized);\n\n  const hasTimeSignal =\n    /\\b([01]?\\d|2[0-3])\\s*(am|pm)\\b/.test(normalized) ||\n    /\\b([01]?\\d|2[0-3])\\s*:\\s*[0-5]\\d\\b/.test(normalized) ||\n    /\\bde\\s+([01]?\\d|2[0-3])\\s*(am|pm)?\\s+(a|hasta)\\s+([01]?\\d|2[0-3])\\s*(am|pm)?\\b/.test(normalized) ||\n    /\\b([01]?\\d|2[0-3])\\s*(am|pm)?\\s+(a|hasta)\\s+([01]?\\d|2[0-3])\\s*(am|pm)?\\b/.test(normalized);\n\n  const hasImplicitReservationContext =\n    hasRoomOrSpaceSignal && (hasDateSignal || hasTimeSignal);\n\n  const hasOperationalIntent =\n    hasExplicitOperationalIntent || hasImplicitReservationContext;\n\n  // ==================================================\n  // SALUDOS\n  // Importante:\n  // - Ya no usamos fuzzy matching contra \"hey\"\n  // - Así evitamos que \"hoy\" se clasifique como \"hey\"\n  // ==================================================\n\n  const hasGreeting =\n    includesAnyPhrase(normalized, [\n      'hola',\n      'buenas',\n      'buen dia',\n      'buenos dias',\n      'buenas tardes',\n      'buenas noches',\n      'te estoy saludando',\n      'quiero un favor tuyo',\n    ]) ||\n    hasExactToken(tokens, ['hola', 'buenas', 'holi', 'hey']) ||\n    hasNearToken(tokens, ['hola', 'buenas', 'holi'], 1, {\n      minTokenLength: 4,\n      excludedTokens: ['hoy', 'hay', 'hey']\n    });\n\n  const hasHowAreYou =\n    includesAnyPhrase(normalized, [\n      'como estas',\n      'como vas',\n      'todo bien',\n      'como te va',\n      'como amaneciste',\n      'como sigues',\n    ]) ||\n    (\n      hasExactToken(tokens, ['como']) &&\n      hasNearToken(tokens, ['estas', 'vas'], 1, {\n        minTokenLength: 3\n      })\n    );\n\n  const hasServicesQuestion =\n    includesAnyPhrase(normalized, [\n      'que ofreces',\n      'que me ofreces',\n      'en que ayudas',\n      'en que me ayudas',\n      'que haces',\n      'para que sirves',\n      'que servicios',\n      'que servicio',\n      'que puedes hacer',\n    ]) ||\n    (\n      (\n        hasNearToken(tokens, ['ofreces', 'ayudas', 'haces', 'sirves'], 2, {\n          minTokenLength: 4\n        }) ||\n        hasNearToken(tokens, ['servicio', 'servicios'], 2, {\n          minTokenLength: 4\n        })\n      ) &&\n      (\n        hasExactToken(tokens, ['que', 'cuales']) ||\n        normalized.startsWith('q ') ||\n        normalized.startsWith('que ')\n      )\n    );\n\n  const hasProcessQuestion =\n    includesAnyPhrase(normalized, [\n      'que necesito para',\n      'que necesitas para',\n      'como funciona',\n      'como hago',\n      'como se hace',\n      'que datos te doy',\n      'que datos necesito',\n      'que requieres para',\n      'que necesito para crear',\n      'que necesito para cancelar',\n      'que necesito para borrar',\n      'que necesito para editar',\n      'que necesito para modificar',\n    ]) ||\n    (\n      (\n        hasNearToken(tokens, [\n          'necesito',\n          'necesitas',\n          'datos',\n          'funciona',\n          'hacer',\n          'hago',\n          'requiero',\n          'requieres',\n        ], 2, {\n          minTokenLength: 4\n        }) ||\n        includesAnyPhrase(normalized, ['como ', 'para '])\n      ) &&\n      (\n        hasNearToken(tokens, [\n          'crear',\n          'reservar',\n          'cancelar',\n          'borrar',\n          'editar',\n          'modificar',\n          'cambiar',\n        ], 2, {\n          minTokenLength: 4\n        }) ||\n        hasNearToken(tokens, ['reserva', 'reservas'], 2, {\n          minTokenLength: 4\n        })\n      )\n    );\n\n  let pre_intent = 'agent';\n  let quick_reply = '';\n  let confidence = 'low';\n\n  // ==================================================\n  // PRIORIDAD DE DECISIÓN\n  // Operativo siempre gana sobre saludo.\n  // ==================================================\n\n  if (hasOperationalIntent) {\n    pre_intent = 'agent';\n    quick_reply = '';\n    confidence = hasImplicitReservationContext ? 'medium' : 'high';\n\n  } else if (hasHowAreYou) {\n    pre_intent = 'saludo_social';\n    quick_reply = '¡Muy bien, gracias! 😊 ¿Y tú? Cuéntame, ¿en qué te ayudo?';\n    confidence = 'high';\n\n  } else if (includesAnyPhrase(normalized, ['te estoy saludando'])) {\n    pre_intent = 'saludo_social';\n    quick_reply = '¡Claro! 😊 Qué gusto saludarte. Cuéntame, ¿en qué te ayudo?';\n    confidence = 'high';\n\n  } else if (hasGreeting && !hasServicesQuestion && !hasProcessQuestion) {\n    pre_intent = 'saludo_social';\n    quick_reply = '¡Hola! 😊 Cuéntame, ¿en qué te ayudo?';\n    confidence = 'medium';\n\n  } else if (hasServicesQuestion) {\n    pre_intent = 'servicios';\n    quick_reply = 'Puedo ayudarte a consultar disponibilidad, crear reservas, modificarlas o cancelarlas. Dime qué necesitas y te guío.';\n    confidence = 'high';\n\n  } else if (hasProcessQuestion) {\n    pre_intent = 'proceso';\n    confidence = 'high';\n\n    const asksCreate = hasNearToken(tokens, ['crear', 'reservar', 'agendar'], 2, {\n      minTokenLength: 4\n    });\n\n    const asksCancel = hasNearToken(tokens, ['cancelar', 'borrar', 'eliminar'], 2, {\n      minTokenLength: 4\n    });\n\n    const asksEdit = hasNearToken(tokens, ['editar', 'modificar', 'cambiar'], 2, {\n      minTokenLength: 4\n    });\n\n    if (asksCreate) {\n      quick_reply = 'Para crear una reserva necesito la fecha, la hora, la duración y, si ya la tienes en mente, la sala. Si quieres, lo hacemos paso a paso.';\n    } else if (asksCancel) {\n      quick_reply = 'Para cancelar una reserva necesito identificar cuál es. Lo más útil es la fecha y la hora, y si recuerdas la sala, mejor.';\n    } else if (asksEdit) {\n      quick_reply = 'Para cambiar una reserva primero necesito identificar cuál es. Lo más útil es la fecha y la hora, y luego me dices qué quieres modificar.';\n    } else {\n      quick_reply = 'Puedo guiarte con el proceso de crear, modificar o cancelar una reserva. Dime cuál necesitas y te explico.';\n    }\n\n  } else {\n    pre_intent = 'agent';\n    quick_reply = '';\n    confidence = 'low';\n  }\n\n  return {\n    json: {\n      ...item.json,\n      user_message: originalText,\n      normalized_text: normalized,\n      pre_intent,\n      pre_intent_confidence: confidence,\n      quick_reply,\n      debug_flags: {\n        hasOperationalIntent,\n        hasExplicitOperationalIntent,\n        hasImplicitReservationContext,\n        hasRoomOrSpaceSignal,\n        hasDateSignal,\n        hasTimeSignal,\n        hasProcessQuestion,\n        hasServicesQuestion,\n        hasGreeting,\n        hasHowAreYou,\n      },\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        -464
+      ],
+      "id": "6162db21-baf0-40bb-86c9-c516c2698ece",
+      "name": "Preclasificar mensaje"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.pre_intent }}",
+                    "rightValue": "saludo_social",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "8dd86b1f-3d8a-4960-bebe-be13ad76da61"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "saludo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "4e1108be-e808-46e6-9873-119d41a10530",
+                    "leftValue": "={{ $json.pre_intent }}",
+                    "rightValue": "servicios",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "servicio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "534c9d6d-3dff-4dc0-83c0-89e0b20b5b79",
+                    "leftValue": "={{ $json.pre_intent }}",
+                    "rightValue": "proceso",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "proceso"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1088,
+        -496
+      ],
+      "id": "d6bd0642-06cc-44aa-adc5-d7d434845fc1",
+      "name": "Ruta atención rápida"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "={{ $json.quick_reply }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1552,
+        -672
+      ],
+      "id": "459df477-4fc3-4281-a2f3-ab554c4d164c",
+      "name": "Send a text message",
+      "webhookId": "d8c8e4f5-c9d2-4fd8-86f4-e8aa14656460",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const raw = String(item.json.output || item.json.output_clean || '');\n\n  const cleaned = raw\n    .replace(/\\*\\*(.*?)\\*\\*/g, '$1')\n    .replace(/\\*(.*?)\\*/g, '$1')\n    .replace(/__(.*?)__/g, '$1')\n    .replace(/_(.*?)_/g, '$1')\n    .replace(/~~(.*?)~~/g, '$1')\n    .replace(/`([^`]+)`/g, '$1')\n    .replace(/```[\\s\\S]*?```/g, '')\n    .replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, '$1')\n    .replace(/^#{1,6}\\s+/gm, '')\n    .replace(/^>\\s?/gm, '')\n    .replace(/[_*\\[\\]()~`>#\\+\\-=|{}.!]/g, '')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n\n  return {\n    json: {\n      ...item.json,\n      output_clean: cleaned || 'Listo.'\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3088,
+        -432
+      ],
+      "id": "f354621c-bd1a-464f-b933-e9d532d9d5e2",
+      "name": "Limpiar salida"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const message = $('Recibir mensaje').first().json.message || {};\n  const chatId = message.chat?.id;\n  const userMessage = message.text || message.caption || '';\n\n  const rawTargetUserId =\n    item.json.target_user_id ??\n    item.json.id ??\n    null;\n\n  return {\n    json: {\n      ...item.json,\n\n      target_user_id: rawTargetUserId !== null ? Number(rawTargetUserId) : null,\n      target_user_name: item.json.target_user_name ?? item.json.name ?? null,\n\n      telegram_chat_id: Number(chatId),\n      telegram_id: String(chatId),\n\n      user_message: item.json.user_message ?? userMessage,\n      raw_user_message: userMessage,\n      normalized_text: item.json.normalized_text ?? '',\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        -416
+      ],
+      "id": "647c3925-a689-4ecb-98ef-ef74f868f7ee",
+      "name": "Preparar contexto agente"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "={{ 'hubux:reservation_draft:' + $('Recibir mensaje').first().json.message.chat.id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1536,
+        -416
+      ],
+      "id": "78c8f544-23cf-402f-bac3-ba050fb0d097",
+      "name": "Leer draft pendiente",
+      "alwaysOutputData": true,
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const parseRedisJson = (raw) => {\n  if (!raw) return null;\n\n  if (typeof raw === 'object') return raw;\n\n  try {\n    return JSON.parse(raw);\n  } catch (error) {\n    return null;\n  }\n};\n\nreturn items.map(item => {\n  const base = $('Preparar contexto agente').first().json;\n\n  const raw =\n    item.json.reservation_draft_raw ??\n    item.json.value ??\n    item.json.data ??\n    item.json.result ??\n    item.json.output ??\n    item.json.propertyName ??\n    null;\n\n  const draft = parseRedisJson(raw);\n\n  return {\n    json: {\n      ...base,\n      pending_reservation_draft: draft,\n      has_pending_reservation_draft: !!draft,\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -416
+      ],
+      "id": "40fdf065-87d5-49b4-adfc-baf342224162",
+      "name": "Adjuntar draft pendiente"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "={{ 'hubux:transfer_conflict:' + $json.telegram_chat_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        2048,
+        -416
+      ],
+      "id": "6547a441-638d-4db8-88a3-14c4f90b31f8",
+      "name": "Leer conflicto cesión pendiente",
+      "alwaysOutputData": true,
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const parseRedisJson = (raw) => {\n  if (!raw) return null;\n\n  if (typeof raw === 'object') return raw;\n\n  try {\n    return JSON.parse(raw);\n  } catch (error) {\n    return null;\n  }\n};\n\nreturn items.map(item => {\n  const base = $('Adjuntar draft pendiente').first().json;\n\n  const raw =\n    item.json.transfer_conflict_raw ??\n    item.json.value ??\n    item.json.data ??\n    item.json.result ??\n    item.json.output ??\n    item.json.propertyName ??\n    null;\n\n  const conflict = parseRedisJson(raw);\n\n  return {\n    json: {\n      ...base,\n      pending_transfer_conflict: conflict,\n      has_pending_transfer_conflict: !!conflict,\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        -416
+      ],
+      "id": "adf67561-6747-4daa-bf63-bab8a73c023a",
+      "name": "Adjuntar conflicto cesión"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1f330ff4-994a-4778-a4be-b04756593561",
+              "leftValue": "={{ !!$json.callback_query?.data && String($json.callback_query.data).startsWith('transfer_') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1392,
+        -48
+      ],
+      "id": "5bbab652-3211-4fff-8de3-e7c6ba626319",
+      "name": "Es callback_query?"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "p7bNt3BZ3GDleO30",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/p7bNt3BZ3GDleO30",
+          "cachedResultName": "Responder transferencia callback"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "callback_message_id": "={{ $json.callback_query.message.message_id }}",
+            "telegram_chat_id": "={{ $json.callback_query.message.chat.id }}",
+            "telegram_user_id": "={{ $json.callback_query.from.id }}",
+            "callback_data": "={{ $json.callback_query.data }}",
+            "telegram_first_name": "={{ $json.callback_query.from.first_name || '' }}",
+            "callback_query_id": "={{ $json.callback_query.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "callback_data",
+              "displayName": "callback_data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "telegram_user_id",
+              "displayName": "telegram_user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "telegram_chat_id",
+              "displayName": "telegram_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "callback_message_id",
+              "displayName": "callback_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "telegram_first_name",
+              "displayName": "telegram_first_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "callback_query_id",
+              "displayName": "callback_query_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        -1216,
+        -464
+      ],
+      "id": "155738db-19fe-4bd0-aa2a-b934f9b525f3",
+      "name": "Responder transferencia callback"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "={{ 'verify_step:' + $('Recibir mensaje').first().json.message.chat.id }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        720
+      ],
+      "id": "b6d3cf77-89fb-4660-a846-a3950281e299",
+      "name": "Limpiar verify_step waiting_listo",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "84adfd42-dcb6-40ae-a197-d20e6e86502c",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        528,
+        80
+      ],
+      "id": "05a224f7-e406-4408-a771-40de6bfae37e",
+      "name": "usuario tiene phone_number?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ac028cb8-8634-47b4-97d4-f418b807b5aa",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        432,
+        768
+      ],
+      "id": "ba1e1db4-2316-4d36-bd9d-0325050e1b7a",
+      "name": "Usuario existe?",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8034f2c7-f3e5-40af-abdf-652028af5eaf",
+              "leftValue": "={{ $json.email_verified === true || $json.email_verified === 'true' || $json.email_verified === 1 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        656,
+        752
+      ],
+      "id": "caa953cc-1c85-475f-93a0-c34e5e9ca4d4",
+      "name": "Email verificado?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "⚠️ Encontré tu registro, pero tu correo aún no está verificado.  Por favor revisa tu bandeja de entrada o spam y confirma tu correo electrónico. Cuando termines, vuelve a escribir LISTO.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        928,
+        992
+      ],
+      "id": "88ad8fac-b546-4e5f-b998-4e9619156406",
+      "name": "Pedir verificar correo",
+      "webhookId": "5fa27b0d-1f61-467c-9f45-b3c033a6a18f",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "¡Hola! 👋 Qué bueno tenerte por aquí. Bienvenido a Hubux, tu espacio ideal de coworking. 🏢✨\n\nSoy tu asistente virtual y estoy aquí para ayudarte a gestionar todo de forma súper rápida y sencilla.\n\nPara empezar, solo compárteme tu número tocando el botón de abajo. 👇📱",
+        "replyMarkup": "replyKeyboard",
+        "replyKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Compartir mi número",
+                    "additionalFields": {
+                      "request_contact": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "replyKeyboardOptions": {},
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -752,
+        -352
+      ],
+      "id": "2a626836-4143-4f14-972f-1e94aa082312",
+      "name": "Mensaje bienvenida y solicitar contacto",
+      "webhookId": "1f085941-aa9b-47a0-a5df-2c362ed27766",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "=verify_step:{{ $('Recibir mensaje').first().json.message.chat.id }}",
+        "value": "waiting_phone"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        -576,
+        -352
+      ],
+      "id": "60f1e48e-8542-4788-af42-ca585a2f9bf7",
+      "name": "Configurar key inicial",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "960d523a-4db0-41aa-873a-3a8a140e901e",
+              "leftValue": "={{ $json.is_active === true || $json.is_active === 'true' || $json.is_active === 1 || $json.is_active === '1' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        736
+      ],
+      "id": "9354466d-9b05-493b-850d-9258965c2ece",
+      "name": "Está activo?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "⚠️ Tu cuenta existe, pero aún no está activa. Por favor comunícate con soporte o espera la activación.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1184,
+        992
+      ],
+      "id": "db06dc50-bd02-45e5-8f13-95c44544bcab",
+      "name": "Inactivo",
+      "webhookId": "5fa27b0d-1f61-467c-9f45-b3c033a6a18f",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "960d523a-4db0-41aa-873a-3a8a140e901e",
+              "leftValue": "={{ $json.is_active === true || $json.is_active === 'true' || $json.is_active === 1 || $json.is_active === '1' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -64,
+        -416
+      ],
+      "id": "17d075cf-7058-45be-a106-fb708c2443c0",
+      "name": "Usuario está activo?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Recibir mensaje').item.json.message.chat.id }}",
+        "text": "⚠️ Tu cuenta existe, pero aún no está activa. Por favor comunícate con soporte o espera la activación.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        -256
+      ],
+      "id": "7bebbac7-2e10-454e-b078-25774c062bd8",
+      "name": "Inactivo1",
+      "webhookId": "5fa27b0d-1f61-467c-9f45-b3c033a6a18f",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "LLM — Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent — Atención principal Hubux",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory — Conversación reciente": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent — Atención principal Hubux",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Tool — Hubux backend/tools": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent — Atención principal Hubux",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "el mensaje es /start?": {
+      "main": [
+        [
+          {
+            "node": "Limpiar estado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Obtener estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recibir mensaje": {
+      "main": [
+        [
+          {
+            "node": "Es callback_query?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar estado": {
+      "main": [
+        [
+          {
+            "node": "Mensaje bienvenida y solicitar contacto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener estado": {
+      "main": [
+        [
+          {
+            "node": "Accion por estado de verificación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar usuario por telegram_id": {
+      "main": [
+        [
+          {
+            "node": "Usuario está activo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "el usuario existe por telegram_id ?": {
+      "main": [
+        [
+          {
+            "node": "Preclasificar mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Solicitar contacto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solicitar contacto": {
+      "main": [
+        [
+          {
+            "node": "Configurar key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "contiene el contacto ?": {
+      "main": [
+        [
+          {
+            "node": "Guardar pending_phone",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reenviar solicitud de contacto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar pending_phone": {
+      "main": [
+        [
+          {
+            "node": "Buscar usuario por phone_number",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reenviar solicitud de contacto": {
+      "main": [
+        []
+      ]
+    },
+    "Buscar usuario por phone_number": {
+      "main": [
+        [
+          {
+            "node": "usuario tiene phone_number?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vincular chat_id": {
+      "main": [
+        [
+          {
+            "node": "Limpiar estado verify_step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar estado verify_step": {
+      "main": [
+        [
+          {
+            "node": "Confirmar verificación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar a resgistro": {
+      "main": [
+        [
+          {
+            "node": "Guardar estado waiting_listo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirmar verificación": {
+      "main": [
+        []
+      ]
+    },
+    "el mensaje es LISTO?": {
+      "main": [
+        [
+          {
+            "node": "Leer pending_phone",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir que escriba LISTO correctamente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer pending_phone": {
+      "main": [
+        [
+          {
+            "node": "Buscar usuario registrado por pending_phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar usuario registrado por pending_phone": {
+      "main": [
+        [
+          {
+            "node": "Usuario existe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vincular telegram_id": {
+      "main": [
+        [
+          {
+            "node": "Limpiar pending_phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar pending_phone": {
+      "main": [
+        [
+          {
+            "node": "Limpiar verify_step waiting_listo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dar bienvenida al sistema": {
+      "main": [
+        []
+      ]
+    },
+    "AI Agent — Atención principal Hubux": {
+      "main": [
+        [
+          {
+            "node": "Limpiar salida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accion por estado de verificación": {
+      "main": [
+        [
+          {
+            "node": "Buscar usuario por telegram_id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "contiene el contacto ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "el mensaje es LISTO?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preclasificar mensaje": {
+      "main": [
+        [
+          {
+            "node": "Ruta atención rápida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ruta atención rápida": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar contexto agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar salida": {
+      "main": [
+        [
+          {
+            "node": "Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar contexto agente": {
+      "main": [
+        [
+          {
+            "node": "Leer draft pendiente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer draft pendiente": {
+      "main": [
+        [
+          {
+            "node": "Adjuntar draft pendiente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adjuntar draft pendiente": {
+      "main": [
+        [
+          {
+            "node": "Leer conflicto cesión pendiente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer conflicto cesión pendiente": {
+      "main": [
+        [
+          {
+            "node": "Adjuntar conflicto cesión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adjuntar conflicto cesión": {
+      "main": [
+        [
+          {
+            "node": "AI Agent — Atención principal Hubux",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es callback_query?": {
+      "main": [
+        [
+          {
+            "node": "Responder transferencia callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "el mensaje es /start?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder transferencia callback": {
+      "main": [
+        []
+      ]
+    },
+    "Limpiar verify_step waiting_listo": {
+      "main": [
+        [
+          {
+            "node": "Dar bienvenida al sistema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "usuario tiene phone_number?": {
+      "main": [
+        [
+          {
+            "node": "Vincular chat_id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar a resgistro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuario existe?": {
+      "main": [
+        [
+          {
+            "node": "Email verificado?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Usuario aún no esta registrado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email verificado?": {
+      "main": [
+        [
+          {
+            "node": "Está activo?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir verificar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensaje bienvenida y solicitar contacto": {
+      "main": [
+        [
+          {
+            "node": "Configurar key inicial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Está activo?": {
+      "main": [
+        [
+          {
+            "node": "Vincular telegram_id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inactivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuario está activo?": {
+      "main": [
+        [
+          {
+            "node": "el usuario existe por telegram_id ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inactivo1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d68def65-1b6e-4add-8f42-adda7058f4a0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "wLlshfilBN2O7PjL",
+  "tags": []
+}
