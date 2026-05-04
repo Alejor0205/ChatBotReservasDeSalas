@@ -1,0 +1,187 @@
+{
+  "name": "Crear reserva",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "target_user_id",
+              "type": "number"
+            },
+            {
+              "name": "room_id",
+              "type": "number"
+            },
+            {
+              "name": "room_name"
+            },
+            {
+              "name": "start_time"
+            },
+            {
+              "name": "end_time"
+            },
+            {
+              "name": "confirmed",
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -128,
+        -16
+      ],
+      "id": "282714a2-5544-4277-ad80-f0568f9595b5",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "let raw = $json;\n\n// Si viene como string JSON dentro de query, lo parseamos\nif (typeof raw.query === 'string') {\n  try {\n    raw = JSON.parse(raw.query);\n  } catch (e) {\n    return [\n      {\n        json: {\n          success: false,\n          action: 'invalid_input',\n          message: 'No pude interpretar el payload recibido por el subworkflow.',\n          error: String(e),\n        },\n      },\n    ];\n  }\n}\n\n// Si el payload útil viene dentro de data, lo sacamos\nconst input = raw.data ?? raw;\n\nconst targetUserId = input.target_user_id ?? null;\nconst roomId = input.room_id ?? null;\nconst roomName = input.room_name ?? null;\nconst confirmed = input.confirmed === true;\n\n// Permite dos modos:\n// 1. start_time + duration_minutes\n// 2. start_time + end_time\nlet start = input.start_time ? new Date(input.start_time) : null;\nlet end = input.end_time ? new Date(input.end_time) : null;\n\n// Validar start_time si existe\nif (start && isNaN(start.getTime())) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'invalid_start_time',\n        message: 'La fecha u hora de inicio no es válida.',\n        debug: {\n          start_time: input.start_time,\n        },\n      },\n    },\n  ];\n}\n\n// Validar end_time si existe\nif (end && isNaN(end.getTime())) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'invalid_end_time',\n        message: 'La fecha u hora de fin no es válida.',\n        debug: {\n          end_time: input.end_time,\n        },\n      },\n    },\n  ];\n}\n\n// Si no tienes duration pero sí end_time, la calculamos\nlet durationMinutes = Number(input.duration_minutes || 0);\n\nif (start && end && durationMinutes <= 0) {\n  durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);\n}\n\nif (!confirmed) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'needs_confirmation',\n        message: 'La reserva aún no ha sido confirmada por el usuario.',\n      },\n    },\n  ];\n}\n\nif (!targetUserId || !roomId || !input.start_time || durationMinutes <= 0) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'missing_data',\n        message: 'Faltan datos obligatorios para crear la reserva.',\n        debug: {\n          target_user_id: targetUserId,\n          room_id: roomId,\n          start_time: input.start_time,\n          duration_minutes: durationMinutes,\n        },\n      },\n    },\n  ];\n}\n\n// Recalcular end_time final a partir de start + duración\nstart = new Date(input.start_time);\nend = new Date(start.getTime() + durationMinutes * 60000);\n\n// reemplaza por tu secreto real o una variable segura\nconst secret = 'REEMPLAZAR_CON_SECRETO_SEGURO';\n\nreturn [\n  {\n    json: {\n      target_user_id: Number(targetUserId),\n      room_id: Number(roomId),\n      room_name: roomName ?? null,\n      start_time: start.toISOString(),\n      end_time: end.toISOString(),\n      duration_minutes: durationMinutes,\n      confirmed: true,\n      authorization_header: `Bearer ${secret}:${targetUserId}`,\n      body: {\n        room_id: Number(roomId),\n        start_time: start.toISOString(),\n        end_time: end.toISOString(),\n      },\n    },\n  },\n];\n\n\n\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        -16
+      ],
+      "id": "ddc26d63-ffc8-461f-8ade-445aad64e875",
+      "name": "Normalizar"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hubux.api.ia-academy.com.co/api/reservations",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authorization_header }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "room_id",
+              "value": "={{$json.body.room_id}}"
+            },
+            {
+              "name": "start_time",
+              "value": "={{$json.body.start_time}}"
+            },
+            {
+              "name": "end_time",
+              "value": "={{$json.body.end_time}}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        384,
+        -16
+      ],
+      "id": "0ee9686c-9c72-47b4-b074-beb7102d7913",
+      "name": "Enviar peticion a backend",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const statusCode = $json.statusCode ?? $json.status ?? 200;\nconst body = $json.body ?? $json;\n\nconst messageText = [\n  body?.message,\n  body?.error,\n  body?.details,\n  typeof body === 'string' ? body : ''\n]\n  .filter(Boolean)\n  .join(' | ');\n\nconst normalizedMessage = String(messageText || '').toLowerCase();\n\nif (statusCode >= 200 && statusCode < 300 && body?.reservation) {\n  return [{\n    json: {\n      success: true,\n      action: 'create_reservation',\n      message_to_user:\n`✅ Reservación creada exitosamente.\n\n📍 Sala: ${body.reservation?.room_id ?? 'No disponible'}\n🕒 Inicio: ${body.reservation?.start_time ?? 'No disponible'}\n🕓 Fin: ${body.reservation?.end_time ?? 'No disponible'}\n🆔 Reserva: ${body.reservation?.id ?? 'No disponible'}`,\n      data: {\n        reservation_id: body.reservation?.id ?? null,\n        room_id: body.reservation?.room_id ?? null,\n        user_id: body.reservation?.user_id ?? null,\n        status_id: body.reservation?.status_id ?? null,\n        start_time: body.reservation?.start_time ?? null,\n        end_time: body.reservation?.end_time ?? null\n      },\n      missing_fields: [],\n      next_action: null,\n      error: null\n    }\n  }];\n}\n\nif (\n  normalizedMessage.includes('no está disponible en ese horario') ||\n  normalizedMessage.includes('ya existe una reservación para ese rango de tiempo')\n) {\n  return [{\n    json: {\n      success: false,\n      action: 'reservation_conflict',\n      message_to_user: 'Esa sala ya no está disponible en ese horario. Si quieres, te ayudo a buscar otro horario o revisar otra sala.',\n      data: null,\n      missing_fields: [],\n      next_action: 'choose_another_slot',\n      error: body?.message ?? body?.error ?? 'Conflicto de horario'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no puedes reservar en el pasado')) {\n  return [{\n    json: {\n      success: false,\n      action: 'invalid_past_time',\n      message_to_user: 'No puedo crear esa reserva porque el horario está en el pasado. Indícame una fecha u hora futura.',\n      data: null,\n      missing_fields: [],\n      next_action: 'ask_new_datetime',\n      error: body?.message ?? body?.error ?? 'Horario en el pasado'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('al menos 30 minutos')) {\n  return [{\n    json: {\n      success: false,\n      action: 'invalid_duration_min',\n      message_to_user: 'La reserva debe durar al menos 30 minutos. Indícame un rango de tiempo válido.',\n      data: null,\n      missing_fields: [],\n      next_action: 'ask_new_duration',\n      error: body?.message ?? body?.error ?? 'Duración mínima inválida'\n    }\n  }];\n}\n\nif (\n  normalizedMessage.includes('más de 8 horas') ||\n  normalizedMessage.includes('no puede reservar la sala por más de 8 horas')\n) {\n  return [{\n    json: {\n      success: false,\n      action: 'invalid_duration_max',\n      message_to_user: 'No puedo crear esa reserva porque supera el máximo permitido de 8 horas consecutivas.',\n      data: null,\n      missing_fields: [],\n      next_action: 'ask_new_duration',\n      error: body?.message ?? body?.error ?? 'Duración máxima inválida'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    success: false,\n    action: 'create_reservation_error',\n    message_to_user: body?.message\n      ? `No pude crear la reserva. ${body.message}`\n      : 'Hubo un problema al crear la reserva. Inténtalo de nuevo en un momento.',\n    data: null,\n    missing_fields: [],\n    next_action: null,\n    error: body?.message ?? body?.error ?? 'Error desconocido'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        -16
+      ],
+      "id": "dac03f4e-53b8-4d4c-adb9-de8510236ffe",
+      "name": "Resumir respuesta"
+    },
+    {
+      "parameters": {
+        "content": "## Crear reserva\n\nEste workflow crea una reserva confirmada en el backend de Hubux cuando el usuario ya aprobó un borrador pendiente.\n\nEntrada esperada:\n- target_user_id\n- room_id\n- room_name\n- start_time\n- end_time\n- telegram_chat_id\n\nFlujo general:\nMCP Server → Crear reserva → Validar datos mínimos → Normalizar fechas → POST /api/reservations → Normalizar respuesta\n\nPuntos clave:\n- No debe usarse directamente desde la conversación normal si existe el flujo de borrador.\n- Recibe fechas en hora Colombia con formato ISO y las adapta al formato esperado por el backend.\n- El backend registra la reserva final en la base de datos.\n- Si el backend responde error o conflicto, devuelve un mensaje controlado.\n- En el flujo conversacional normal, la creación final ocurre después de Confirmar_reserva_pendiente.\n\nSalida esperada:\n- success\n- action\n- reservation\n- message",
+        "height": 560,
+        "width": 848
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -48,
+        -592
+      ],
+      "typeVersion": 1,
+      "id": "44617fd5-621b-4a70-bd72-6a01c6ce7a99",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar": {
+      "main": [
+        [
+          {
+            "node": "Enviar peticion a backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar peticion a backend": {
+      "main": [
+        [
+          {
+            "node": "Resumir respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3e271865-8e61-4286-90f2-ce7f05ca6bba",
+  "meta": {
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "9bRKuOlyXMt3p7ss",
+  "tags": []
+}

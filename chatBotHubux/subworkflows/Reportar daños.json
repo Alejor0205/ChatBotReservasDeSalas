@@ -1,0 +1,214 @@
+{
+  "name": "Reportar daños",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "jsonExample",
+        "jsonExample": "{\n  \"target_user_id\": \"number\",\n  \"reservation_id\": \"number\",\n  \"description\": \"string\",\n  \"issue_type\": \"string\",\n  \"amenity_names\": \"array\",\n  \"confirmed\": \"boolean\"\n}"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -32,
+        0
+      ],
+      "id": "6035f3c6-e184-4ca8-971a-0973a0f1d0d4",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const input = item.json || {};\n  const missing = [];\n\n  const reservationId = Number(input.reservation_id || 0);\n  const targetUserId = Number(input.target_user_id || 0);\n  const description = String(input.description || '').trim();\n\n  let issueType = String(input.issue_type || 'damaged').trim().toLowerCase();\n  const allowedIssueTypes = ['missing', 'damaged', 'other'];\n\n  if (!allowedIssueTypes.includes(issueType)) {\n    issueType = 'damaged';\n  }\n\n  let amenityNames = input.amenity_names || [];\n\n  if (typeof amenityNames === 'string') {\n    try {\n      amenityNames = JSON.parse(amenityNames);\n    } catch (error) {\n      amenityNames = amenityNames\n        .split(',')\n        .map(name => name.trim())\n        .filter(Boolean);\n    }\n  }\n\n  if (!Array.isArray(amenityNames)) {\n    amenityNames = [];\n  }\n\n  const normalizeText = value =>\n    String(value || '')\n      .trim()\n      .toLowerCase()\n      .normalize('NFD')\n      .replace(/[\\u0300-\\u036f]/g, '');\n\n  const confirmedText = normalizeText(\n    input.confirmed ??\n    input.user_confirmation ??\n    input.confirmation ??\n    input.user_message ??\n    input.message ??\n    ''\n  );\n\n  const confirmationWords = [\n    'si',\n    'sí',\n    'confirmo',\n    'si confirmo',\n    'sí confirmo',\n    'confirmado',\n    'confirmada',\n    'adelante',\n    'hazlo',\n    'envialo',\n    'envíalo',\n    'mandalo',\n    'mándalo',\n    'correcto',\n    'asi esta bien',\n    'así está bien'\n  ].map(normalizeText);\n\n  const confirmed =\n    input.confirmed === true ||\n    input.confirmed === 1 ||\n    input.confirmed === 'true' ||\n    input.confirmed === '1' ||\n    confirmationWords.includes(confirmedText);\n\n  if (!targetUserId || targetUserId <= 0) {\n    missing.push('target_user_id');\n  }\n\n  if (!reservationId || reservationId <= 0) {\n    missing.push('reservation_id');\n  }\n\n  if (!description || description.length < 8) {\n    missing.push('description');\n  }\n\n  if (missing.length > 0) {\n    return {\n      json: {\n        success: false,\n        should_call_backend: false,\n        needs_confirmation: false,\n        missing_fields: missing,\n        message: 'Faltan datos para reportar el daño.'\n      }\n    };\n  }\n\n  if (!confirmed) {\n    return {\n      json: {\n        success: false,\n        should_call_backend: false,\n        needs_confirmation: true,\n        missing_fields: [],\n        target_user_id: targetUserId,\n        reservation_id: reservationId,\n        description,\n        issue_type: issueType,\n        amenity_names: amenityNames,\n        confirmed: false,\n        message: `Voy a reportar este daño:\n\n📝 Daño: ${description}\n🔧 Tipo: ${issueType}\n${amenityNames.length ? `📌 Amenidad: ${amenityNames.join(', ')}` : ''}\n\n¿Confirmas que lo reporte?`\n      }\n    };\n  }\n\n  return {\n    json: {\n      success: true,\n      should_call_backend: true,\n      needs_confirmation: false,\n      missing_fields: [],\n      target_user_id: targetUserId,\n      reservation_id: reservationId,\n      description,\n      issue_type: issueType,\n      amenity_names: amenityNames,\n      confirmed: true\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        0
+      ],
+      "id": "1a8a68bc-df15-4ecb-9df8-e3079099afe9",
+      "name": "Normalizar"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0fe98999-ea73-4918-ab45-ed70da594e82",
+              "leftValue": "={{ $json.should_call_backend }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        384,
+        0
+      ],
+      "id": "431cd981-a283-48c4-943f-3fd57d8bf7d9",
+      "name": "puede guardar reporte?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const input = item.json || {};\n\n  if (input.error) {\n    return {\n      json: {\n        success: false,\n        should_notify_success: false,\n        message: input.error,\n        backend_error: input.error,\n        reports_created: 0,\n        report_ids: [],\n        room_id: null,\n        room_name: null,\n        status: null\n      }\n    };\n  }\n\n  const reports = input.reports || [];\n\n  if (!reports.length) {\n    return {\n      json: {\n        success: false,\n        should_notify_success: false,\n        message: input.message || 'No se pudo crear el reporte de daño.',\n        reports_created: input.reports_created || 0,\n        report_ids: [],\n        room_id: null,\n        room_name: null,\n        status: null\n      }\n    };\n  }\n\n  return {\n    json: {\n      success: true,\n      should_notify_success: true,\n      message: input.message || 'Reporte creado correctamente.',\n      reports_created: input.reports_created || reports.length,\n      report_ids: reports.map(r => r.id),\n      room_id: reports[0]?.room_id || null,\n      room_name: reports[0]?.room_name || null,\n      status: reports[0]?.status || 'pending'\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -80
+      ],
+      "id": "5cb55315-4752-44aa-b683-ba2515bf2c75",
+      "name": "respuesta del backend"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => ({\n  json: {\n    success: false,\n    message: item.json.message,\n    missing_fields: item.json.missing_fields\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        112
+      ],
+      "id": "67beccf7-dfeb-4c38-a50f-60e6566ffcea",
+      "name": "error"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://hubux.api.ia-academy.com.co/api/reservations/{{ $json.reservation_id }}/amenity-reports",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer REEMPLAZAR_CON_SECRETO_SEGURO:' + $json.target_user_id }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"description\": \"{{ $json.description }}\",\n  \"issue_type\": \"{{ $json.issue_type }}\",\n  \"amenity_names\": {{ JSON.stringify($json.amenity_names) }}\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        624,
+        -80
+      ],
+      "id": "086cb11f-08a1-4eb8-881a-17a0bde14d60",
+      "name": "envio del reporte"
+    },
+    {
+      "parameters": {
+        "content": "## Reportar daños\n\nEste workflow registra novedades, daños o problemas asociados a una reserva existente.\n\nEntrada esperada:\n- reservation_id\n- description\n- issue_type\n- amenity_names\n- confirmed\n\nFlujo general:\nMCP Server → Reportar daños → Validar datos mínimos → POST /api/reservation-reports → Normalizar respuesta\n\nPuntos clave:\n- El reporte debe estar asociado a una reserva válida, no solo a una sala.\n- Si el usuario no indica la reserva, primero se debe identificar usando Listar_reservas.\n- Requiere descripción clara del problema y confirmación del usuario.\n- No debe reportar daños con reservation_id vacío o inventado.\n- Si el backend responde error, devuelve un mensaje controlado y no confirma el reporte.\n\nSalida esperada:\n- success\n- action\n- report\n- message",
+        "height": 560,
+        "width": 640
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -64,
+        -608
+      ],
+      "typeVersion": 1,
+      "id": "522ff559-888a-479c-b3ea-2b260109725a",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar": {
+      "main": [
+        [
+          {
+            "node": "puede guardar reporte?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "puede guardar reporte?": {
+      "main": [
+        [
+          {
+            "node": "envio del reporte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "envio del reporte": {
+      "main": [
+        [
+          {
+            "node": "respuesta del backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a329ad3b-d87c-4259-952d-274656de79fb",
+  "meta": {
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "rpePrrsIETefdL9Q",
+  "tags": []
+}

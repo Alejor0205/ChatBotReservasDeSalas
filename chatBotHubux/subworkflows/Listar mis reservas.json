@@ -1,0 +1,295 @@
+{
+  "name": "Listar mis reservas",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "telegram_id"
+            },
+            {
+              "name": "target_user_id",
+              "type": "number"
+            },
+            {
+              "name": "user_message"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1072,
+        1088
+      ],
+      "id": "02f87d33-e772-4a72-87cd-5df6996c9dce",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map((item) => {\n  const input = item.json || {};\n\n  const safeJsonParse = (value) => {\n    if (typeof value !== 'string') return value;\n    try {\n      return JSON.parse(value);\n    } catch (error) {\n      return {};\n    }\n  };\n\n  let parsedQuery = {};\n\n  if (input.query !== undefined && input.query !== null) {\n    parsedQuery = safeJsonParse(input.query);\n  }\n\n  if (Array.isArray(parsedQuery)) {\n    parsedQuery = parsedQuery[0] || {};\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'string') {\n    parsedQuery = safeJsonParse(parsedQuery.query);\n  }\n\n  const telegram_id =\n    input.telegram_id ??\n    input.data?.telegram_id ??\n    parsedQuery.telegram_id ??\n    null;\n\n  const target_user_id =\n    input.target_user_id ??\n    input.data?.target_user_id ??\n    parsedQuery.target_user_id ??\n    null;\n\n  return {\n    json: {\n      target_user_id:\n        target_user_id !== null && target_user_id !== ''\n          ? Number(target_user_id)\n          : null,\n\n      telegram_id:\n        telegram_id !== null && telegram_id !== ''\n          ? String(telegram_id)\n          : null,\n\n      user_message:\n        input.user_message ??\n        input.data?.user_message ??\n        parsedQuery.user_message ??\n        '',\n\n      debug_original_input: input,\n      debug_parsed_query: parsedQuery,\n\n      debug_mapping: {\n        telegram_id_source: telegram_id,\n        target_user_id_source: target_user_id\n      }\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        1088
+      ],
+      "id": "5156cdcd-3a5c-4176-95f7-61bc89ea2efb",
+      "name": "Normalizar entrada"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d6a93b02-4e6f-41e5-9753-79e89d52fb98",
+              "leftValue": "={{ $json.target_user_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -592,
+        1088
+      ],
+      "id": "20422792-0191-4a08-96d0-b8d06bfecee9",
+      "name": "target_user_id disponible?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const normalized = $('Normalizar entrada').first().json;\n\nconst reservations = items\n  .map(item => item.json)\n  .filter(row => row && row.id !== undefined && row.id !== null);\n\nreturn [\n  {\n    json: {\n      success: true,\n      action: 'reservations_loaded',\n      telegram_id: normalized.telegram_id,\n      target_user_id: normalized.target_user_id,\n      count: reservations.length,\n      reservations\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        992
+      ],
+      "id": "90088b28-7404-4f67-a6bc-367fb7a7adc0",
+      "name": "Normalizar respuesta Postgres"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f8e79e3a-f194-4667-9875-662da1df3395",
+              "leftValue": "={{ Array.isArray($json.reservations) ? $json.reservations.length : 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        176,
+        992
+      ],
+      "id": "aca16b97-74dc-4bc0-b9ec-22fa0dd53fa0",
+      "name": "Tiene reservas?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    success: true,\n    action: 'empty_reservations',\n    telegram_id: $json.telegram_id,\n    target_user_id: $json.target_user_id,\n    count: 0,\n    reservations: [],\n    message: 'No tienes reservas activas por ahora.'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        1104
+      ],
+      "id": "d5e47b82-636c-42ce-bbdb-79c00c89a5fd",
+      "name": "Responder sin reservas"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    success: false,\n    action: 'missing_target_user_id',\n    message: 'No pude consultar tus reservas porque no recibí el usuario interno. Vuelve a intentarlo desde Telegram.'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        1216
+      ],
+      "id": "8b242fa6-2920-47d1-934d-a1b5f8a32786",
+      "name": "Responder falta target_user_id"
+    },
+    {
+      "parameters": {
+        "jsCode": "const reservations = Array.isArray($json.reservations) ? $json.reservations : [];\n\nconst statusMap = {\n  active: 'Activa',\n  cancelled: 'Cancelada',\n  pending: 'Pendiente',\n  completed: 'Completada',\n  transferred: 'Transferida',\n  approved: 'Aprobada',\n  rejected: 'Rechazada',\n};\n\nconst normalizeAmPm = (value) => {\n  return String(value || '')\n    .replace('AM', 'a. m.')\n    .replace('PM', 'p. m.')\n    .replace(/\\s+/g, ' ')\n    .trim();\n};\n\nconst enrichedReservations = reservations.map((r) => {\n  return {\n    ...r,\n    local_date_label: r.local_date_label || 'Fecha no disponible',\n    local_start_time_label: normalizeAmPm(r.local_start_time_label || 'Hora no disponible'),\n    local_end_time_label: normalizeAmPm(r.local_end_time_label || 'Hora no disponible'),\n  };\n});\n\nconst lines = enrichedReservations.map((r, index) => {\n  const status = statusMap[r.status_name] || r.status_name || 'Sin estado';\n  const room = r.room_name || `Sala ${r.room_id}` || 'Sala no disponible';\n\n  return `${index + 1}. 🆔 Reserva ${r.id ?? 'sin ID'}\n📍 Sala: ${room}\n📅 Fecha: ${r.local_date_label}\n🕒 Hora: ${r.local_start_time_label} - ${r.local_end_time_label}\n📌 Estado: ${status}`;\n});\n\nreturn [{\n  json: {\n    success: true,\n    action: 'reservations_listed',\n    telegram_id: $json.telegram_id,\n    target_user_id: $json.target_user_id,\n    count: enrichedReservations.length,\n    reservations: enrichedReservations,\n    message: `Estas son tus reservas activas:\\n\\n${lines.join('\\n\\n')}`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        896
+      ],
+      "id": "fc7ba597-391a-4078-b13a-51a9ec5528b4",
+      "name": "Formatear reservas activas"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  r.id,\n  r.room_id,\n  ro.name AS room_name,\n  r.user_id,\n\n  r.start_time,\n  r.end_time,\n\n  (r.start_time AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS local_start_time,\n  (r.end_time AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota') AS local_end_time,\n\n  TO_CHAR(\n    (r.start_time AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota'),\n    'DD/MM/YYYY'\n  ) AS local_date_label,\n\n  TO_CHAR(\n    (r.start_time AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota'),\n    'HH12:MI AM'\n  ) AS local_start_time_label,\n\n  TO_CHAR(\n    (r.end_time AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota'),\n    'HH12:MI AM'\n  ) AS local_end_time_label,\n\n  r.status_id,\n  rs.name AS status_name\n\nFROM reservations r\nLEFT JOIN rooms ro ON ro.id = r.room_id\nLEFT JOIN reservation_status rs ON rs.id = r.status_id\n\nWHERE r.user_id = {{ $json.target_user_id }}\n  AND LOWER(COALESCE(rs.name, '')) = 'active'\n  AND r.end_time >= (NOW() AT TIME ZONE 'UTC')\n\nORDER BY r.start_time ASC;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -320,
+        992
+      ],
+      "id": "4e643b9a-b8fa-4d64-a9b2-fa44c472989b",
+      "name": "Consultar reservas por usuario",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Listar reservas\n\nEste workflow consulta las reservas activas de un usuario autenticado y devuelve un listado listo para responder por Telegram.\n\nEntrada esperada:\n- telegram_id\n- target_user_id\n- user_message\n\nFlujo general:\nMCP Server → Listar reservas → Validar target_user_id → Consultar PostgreSQL → Normalizar resultados → Formatear mensaje\n\nPuntos clave:\n- Solo lista reservas activas del usuario.\n- Convierte las fechas y horas de base de datos a hora local Colombia / America/Bogota.\n- El mensaje final ya viene formateado; el agente no debe recalcular horas ni fechas.\n- Sirve también para identificar reservas antes de editar, cancelar, reportar daños o solicitar cesión.\n\nSalida esperada:\n- success\n- action\n- count\n- reservations\n- message",
+        "height": 576,
+        "width": 528
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -544,
+        352
+      ],
+      "typeVersion": 1,
+      "id": "15170cbf-e0f4-4138-b82a-691d35ef9e48",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar entrada": {
+      "main": [
+        [
+          {
+            "node": "target_user_id disponible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "target_user_id disponible?": {
+      "main": [
+        [
+          {
+            "node": "Consultar reservas por usuario",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder falta target_user_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar respuesta Postgres": {
+      "main": [
+        [
+          {
+            "node": "Tiene reservas?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tiene reservas?": {
+      "main": [
+        [
+          {
+            "node": "Formatear reservas activas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder sin reservas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar reservas por usuario": {
+      "main": [
+        [
+          {
+            "node": "Normalizar respuesta Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f8c1306b-5789-4487-b3f5-105342976114",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "QfhHXVQ1MBJlsOx3",
+  "tags": []
+}

@@ -1,0 +1,470 @@
+{
+  "name": "Editar reservas",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "reservation_id",
+              "type": "number"
+            },
+            {
+              "name": "room_id",
+              "type": "number"
+            },
+            {
+              "name": "start_time"
+            },
+            {
+              "name": "end_time"
+            },
+            {
+              "name": "confirmed",
+              "type": "boolean"
+            },
+            {
+              "name": "target_user_id",
+              "type": "number"
+            },
+            {
+              "name": "room_name"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        48,
+        16
+      ],
+      "id": "e90ab917-6acb-4dd8-a0f5-44a6d40001d0",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const rawInput = item.json || {};\n\n  const input = Object.fromEntries(\n    Object.entries(rawInput).map(([key, value]) => [String(key).trim(), value])\n  );\n\n  const safeJsonParse = (value) => {\n    if (typeof value !== 'string') return value;\n    try {\n      return JSON.parse(value);\n    } catch (error) {\n      return {};\n    }\n  };\n\n  let parsedQuery = {};\n\n  if (input.query !== undefined && input.query !== null) {\n    parsedQuery = safeJsonParse(input.query);\n  }\n\n  if (Array.isArray(parsedQuery)) {\n    parsedQuery = parsedQuery[0] || {};\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'string') {\n    parsedQuery = safeJsonParse(parsedQuery.query);\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'object' && parsedQuery.query !== null) {\n    parsedQuery = parsedQuery.query;\n  }\n\n  const queryData = parsedQuery?.data || {};\n  const inputData = input?.data || {};\n\n  const cleanNumber = (value) => {\n    if (value === undefined || value === null || value === '') return null;\n    const numberValue = Number(value);\n    if (!Number.isFinite(numberValue) || numberValue === 0) return null;\n    return numberValue;\n  };\n\n  const cleanString = (value) => {\n    if (value === undefined || value === null || value === '') return null;\n    return String(value);\n  };\n\n  const cleanBoolean = (value) => {\n    return value === true || String(value).toLowerCase() === 'true';\n  };\n\n  const target_user_id =\n    cleanNumber(inputData.target_user_id) ??\n    cleanNumber(queryData.target_user_id) ??\n    cleanNumber(input.target_user_id) ??\n    cleanNumber(parsedQuery.target_user_id) ??\n    null;\n\n  const reservation_id =\n    cleanNumber(inputData.reservation_id) ??\n    cleanNumber(queryData.reservation_id) ??\n    cleanNumber(input.reservation_id) ??\n    cleanNumber(parsedQuery.reservation_id) ??\n    null;\n\n  const room_id =\n    cleanNumber(inputData.room_id) ??\n    cleanNumber(queryData.room_id) ??\n    cleanNumber(input.room_id) ??\n    cleanNumber(parsedQuery.room_id) ??\n    null;\n\n  const room_name =\n    cleanString(inputData.room_name) ??\n    cleanString(queryData.room_name) ??\n    cleanString(input.room_name) ??\n    cleanString(parsedQuery.room_name) ??\n    null;\n\n  const start_time =\n    cleanString(inputData.start_time) ??\n    cleanString(queryData.start_time) ??\n    cleanString(input.start_time) ??\n    cleanString(parsedQuery.start_time) ??\n    null;\n\n  const end_time =\n    cleanString(inputData.end_time) ??\n    cleanString(queryData.end_time) ??\n    cleanString(input.end_time) ??\n    cleanString(parsedQuery.end_time) ??\n    null;\n\n  const confirmed =\n    cleanBoolean(inputData.confirmed) ||\n    cleanBoolean(queryData.confirmed) ||\n    cleanBoolean(input.confirmed) ||\n    cleanBoolean(parsedQuery.confirmed);\n\n  return {\n    json: {\n      target_user_id,\n      reservation_id,\n      room_id,\n      room_name,\n      start_time,\n      end_time,\n      confirmed,\n\n      debug_original_input: rawInput,\n      debug_clean_input: input,\n      debug_parsed_query: parsedQuery,\n      debug_query_data: queryData\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        16
+      ],
+      "id": "2fe04797-6a39-4733-899a-5c94f8ee080b",
+      "name": "Normalizar entrada"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n\n  let message = '';\n\n  if (!d.reservation_id) {\n    message = 'Necesito saber cuál reserva quieres editar. Puedes decirme el código de la reserva o consultar primero tus reservas.';\n  } else if (!d.target_user_id) {\n    message = 'No pude editar la reserva porque no recibí el usuario interno.';\n  } else {\n    message = 'Faltan datos para continuar con la edición.';\n  }\n\n  return {\n    json: {\n      success: false,\n      action: 'missing_data',\n      message\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        256
+      ],
+      "id": "936cbd39-8f14-4bd5-95a1-620b509f1f3d",
+      "name": "Responder dato faltante"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(() => {\n  return {\n    json: {\n      success: false,\n      action: 'no_changes',\n      message: 'Necesito que me indiques qué quieres cambiar: la sala, la fecha, la hora o la duración.'\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1376,
+        368
+      ],
+      "id": "caa3ba1b-1d0a-45ac-9cb7-e9577c47f082",
+      "name": "Responder sin cambios"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e4eaf19c-c872-4cd3-abeb-1c491f97d073",
+              "leftValue": "={{ $json.confirmed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1376,
+        -64
+      ],
+      "id": "463b16bd-e9e1-4552-a65e-752441fdf30c",
+      "name": "Usuario confirmó edición?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n  const changes = d.changes || {};\n\n  const lines = [];\n\n  if (changes.room_id) {\n    lines.push(`📍 Nueva sala: ${d.room_name || `ID ${changes.room_id}`}`);\n  }\n  if (changes.start_time && changes.end_time) {\n    lines.push(`🕒 Nuevo inicio: ${changes.start_time}`);\n    lines.push(`🕕 Nuevo fin: ${changes.end_time}`);\n  }\n\n  return {\n    json: {\n      success: false,\n      action: 'needs_confirmation',\n      message:\n`Vas a modificar esta reserva:\n\n🆔 Reserva: ${d.reservation_id}\n\nCambios solicitados:\n${lines.join('\\n')}\n\n¿Confirmas que deseas aplicar estos cambios?`\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1376,
+        176
+      ],
+      "id": "86a76688-c95e-46d7-89a4-2188e59d47fc",
+      "name": "Pedir confirmación edición"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://hubux.api.ia-academy.com.co/api/reservations/' + $json.reservation_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer REEMPLAZAR_CON_SECRETO_SEGURO:' + $json.target_user_id }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.changes }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1584,
+        -80
+      ],
+      "id": "40efa6d5-2b7c-413e-b2ac-a7d0d4d1ef25",
+      "name": "Editar reserva",
+      "retryOnFail": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Normalizar entrada').first().json;\n\nconst statusCode = $json.statusCode ?? $json.status ?? 200;\nconst body = $json.body ?? $json;\n\nconst messageText = [\n  body?.message,\n  body?.error,\n  body?.details,\n  typeof body === 'string' ? body : ''\n].filter(Boolean).join(' | ');\n\nconst normalizedMessage = String(messageText || '').toLowerCase();\n\nconst safeDate = (iso) => {\n  const d = new Date(iso);\n  return isNaN(d.getTime()) ? null : d;\n};\n\nconst formatDate = (iso) => {\n  const d = safeDate(iso);\n  if (!d) return 'No disponible';\n  return d.toLocaleDateString('es-CO', {\n    timeZone: 'America/Bogota',\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit'\n  });\n};\n\nconst formatTime = (iso) => {\n  const d = safeDate(iso);\n  if (!d) return 'No disponible';\n  return d.toLocaleTimeString('es-CO', {\n    timeZone: 'America/Bogota',\n    hour: '2-digit',\n    minute: '2-digit',\n    hour12: true\n  });\n};\n\nif (statusCode >= 200 && statusCode < 300 && body?.reservation) {\n  const reservation = body.reservation;\n\n  const roomLabel =\n    reservation.room_name ??\n    original.room_name ??\n    (reservation.room_id ? `ID ${reservation.room_id}` : 'No disponible');\n\n  const startDate = formatDate(reservation.start_time ?? original.start_time);\n  const startTime = formatTime(reservation.start_time ?? original.start_time);\n  const endTime = formatTime(reservation.end_time ?? original.end_time);\n\n  return [{\n    json: {\n      success: true,\n      action: 'reservation_updated',\n      reservation_id: reservation.id,\n      message:\n`✅ Reserva actualizada exitosamente.\n\n🆔 Reserva: ${reservation.id}\n📍 Sala: ${roomLabel}\n📅 Fecha: ${startDate}\n🕒 Hora: ${startTime} - ${endTime}`\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no tienes permiso')) {\n  return [{\n    json: {\n      success: false,\n      action: 'edit_error',\n      message: 'No tienes permiso para editar esa reserva.'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no existe')) {\n  return [{\n    json: {\n      success: false,\n      action: 'edit_error',\n      message: 'No encontré una reserva con ese código.'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no está disponible en el nuevo horario')) {\n  return [{\n    json: {\n      success: false,\n      action: 'edit_conflict',\n      message: 'La sala no está disponible en el nuevo horario solicitado.'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('hora de fin debe ser posterior')) {\n  return [{\n    json: {\n      success: false,\n      action: 'edit_error',\n      message: 'La hora de fin debe ser posterior a la hora de inicio.'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no autenticado')) {\n  return [{\n    json: {\n      success: false,\n      action: 'edit_error',\n      message: 'No pude editar la reserva porque la autenticación no fue válida.'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    success: false,\n    action: 'edit_error',\n    message: body?.message\n      ? `No pude editar la reserva. ${body.message}`\n      : 'Hubo un problema al editar la reserva.'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1776,
+        -80
+      ],
+      "id": "9889bde9-7c57-45da-a85d-198ef0f97949",
+      "name": "Formatear respuesta edición"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b341ae44-c78f-41c5-b52d-48320b964231",
+              "leftValue": "={{ $json.reservation_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "35bf61a3-e09f-4c46-947d-ff396160101e",
+              "leftValue": "={{ $json.target_user_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        464,
+        16
+      ],
+      "id": "e0cf3e7e-8bf4-45a3-91af-a9c2616c847b",
+      "name": "Tiene reservation_ID?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n\n  const changes = {};\n  const errors = [];\n\n  if (d.room_id) {\n    changes.room_id = Number(d.room_id);\n  }\n\n  const hasStart = !!d.start_time;\n  const hasEnd = !!d.end_time;\n\n  if (hasStart || hasEnd) {\n    if (!hasStart || !hasEnd) {\n      errors.push('Si quieres cambiar el horario, necesito tanto la hora de inicio como la hora de fin.');\n    } else {\n      const start = new Date(d.start_time);\n      const end = new Date(d.end_time);\n\n      if (isNaN(start.getTime()) || isNaN(end.getTime())) {\n        errors.push('La fecha u hora enviada no es válida.');\n      } else if (end <= start) {\n        errors.push('La hora de fin debe ser posterior a la hora de inicio.');\n      } else {\n        changes.start_time = start.toISOString();\n        changes.end_time = end.toISOString();\n      }\n    }\n  }\n\n  const hasChanges = Object.keys(changes).length > 0;\n\n  return {\n    json: {\n      ...d,\n      has_changes: hasChanges,\n      changes,\n      validation_errors: errors\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "0ef8af88-1a7c-43ed-a25e-2a881fd7e5db",
+      "name": "Preparar edición"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    success: false,\n    action: 'invalid_changes',\n    message: Array.isArray($json.validation_errors) && $json.validation_errors.length\n      ? $json.validation_errors.join(' ')\n      : 'Los cambios enviados no son válidos.'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        -112
+      ],
+      "id": "b68f07c8-a62f-4fb0-8857-d45ba48a139f",
+      "name": "Responder errores de validación"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ad941c10-e6ae-49f6-816f-6372421c2382",
+              "leftValue": "={{ Array.isArray($json.validation_errors) ? $json.validation_errors.length : 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        864,
+        16
+      ],
+      "id": "51789938-01a1-43d0-952b-96283b70d673",
+      "name": "Hay errores de validación?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "56bcabb2-e0a4-4667-9f41-1a12dd87d418",
+              "leftValue": "={{ $json.has_changes }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1088,
+        128
+      ],
+      "id": "556b75e1-358b-4926-b8de-04965c2a067d",
+      "name": "Hay cambios?"
+    },
+    {
+      "parameters": {
+        "content": "## Editar reserva\n\nEste workflow modifica una reserva existente del usuario autenticado.\n\nEntrada esperada:\n- reservation_id\n- target_user_id\n- room_id\n- start_time\n- end_time\n- confirmed\n\nFlujo general:\nMCP Server → Editar reserva → Validar datos mínimos → Normalizar cambios → PATCH /api/reservations/:id → Normalizar respuesta\n\nPuntos clave:\n- Solo debe ejecutarse cuando la reserva ya fue identificada correctamente.\n- Requiere confirmación explícita del usuario antes de modificar.\n- Si cambia la sala, primero debe resolverse con Consultar_salas para obtener room_id oficial.\n- Si cambia fecha u hora, debe enviar start_time y end_time en formato válido.\n- No debe ejecutarse con reservation_id vacío, room_id inventado o confirmed=false.\n- Si el usuario no indica cuál reserva editar, primero se debe usar Listar_reservas.\n\nSalida esperada:\n- success\n- action\n- reservation_id\n- message",
+        "height": 592,
+        "width": 832
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        560,
+        -656
+      ],
+      "typeVersion": 1,
+      "id": "86e45293-d00e-490c-a462-85c2d906f490",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar entrada": {
+      "main": [
+        [
+          {
+            "node": "Tiene reservation_ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuario confirmó edición?": {
+      "main": [
+        [
+          {
+            "node": "Editar reserva",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir confirmación edición",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Editar reserva": {
+      "main": [
+        [
+          {
+            "node": "Formatear respuesta edición",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tiene reservation_ID?": {
+      "main": [
+        [
+          {
+            "node": "Preparar edición",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder dato faltante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar edición": {
+      "main": [
+        [
+          {
+            "node": "Hay errores de validación?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay errores de validación?": {
+      "main": [
+        [
+          {
+            "node": "Responder errores de validación",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hay cambios?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay cambios?": {
+      "main": [
+        [
+          {
+            "node": "Usuario confirmó edición?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder sin cambios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9c32d37c-35df-410b-9145-87341bae5bb7",
+  "meta": {
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "GDPz1F56QWSnhs4L",
+  "tags": []
+}

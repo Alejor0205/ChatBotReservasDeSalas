@@ -1,0 +1,229 @@
+{
+  "name": "Guardar borrador reserva",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "telegram_chat_id",
+              "type": "number"
+            },
+            {
+              "name": "target_user_id",
+              "type": "number"
+            },
+            {
+              "name": "room_id",
+              "type": "number"
+            },
+            {
+              "name": "room_name"
+            },
+            {
+              "name": "start_time"
+            },
+            {
+              "name": "end_time"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -48,
+        0
+      ],
+      "id": "87ddf8a0-081a-4360-969c-f017d4bc32e0",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      success: $json.success ?? false,\n      action: $json.success === false ? ($json.action ?? 'draft_error') : 'draft_saved',\n      message_to_user: $json.message_to_user ?? 'No pude preparar la reserva pendiente.',\n      data: $json.draft ?? $json.data ?? null,\n      missing_fields: [],\n      next_action: $json.success === false ? null : 'await_user_confirmation',\n      error: $json.success === false ? ($json.error ?? 'Error desconocido') : null\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        -16
+      ],
+      "id": "7719240b-c5ba-411d-8843-f342afb52d9c",
+      "name": "Respuesta guardar borrador"
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "={{ $json.redis_key }}",
+        "value": "={{ $json.redis_value }}",
+        "expire": true,
+        "ttl": 1800
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        624,
+        64
+      ],
+      "id": "c1348f47-53a4-4556-a625-dc88d46211ef",
+      "name": "Guardar draft en Redis",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.data ?? $json;\n\nconst telegramChatId = raw.telegram_chat_id ?? null;\nconst targetUserId = raw.target_user_id ?? null;\nconst roomId = raw.room_id ?? null;\nconst roomName = raw.room_name ?? null;\nconst startTime = raw.start_time ?? null;\nconst endTime = raw.end_time ?? null;\n\nif (!telegramChatId || !targetUserId || !roomId || !roomName || !startTime || !endTime) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'missing_data',\n        message_to_user: 'No pude preparar la confirmación porque faltan datos de la reserva.',\n        error: 'Faltan telegram_chat_id, target_user_id, room_id, room_name, start_time o end_time'\n      }\n    }\n  ];\n}\n\nconst start = new Date(startTime);\nconst end = new Date(endTime);\n\nif (isNaN(start.getTime()) || isNaN(end.getTime())) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'invalid_datetime',\n        message_to_user: 'No pude preparar la confirmación porque la fecha u hora no es válida.',\n        error: 'start_time o end_time inválidos'\n      }\n    }\n  ];\n}\n\nif (end <= start) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'invalid_range',\n        message_to_user: 'La hora de fin debe ser mayor que la hora de inicio.',\n        error: 'end_time debe ser mayor que start_time'\n      }\n    }\n  ];\n}\n\nconst dateText = start.toLocaleDateString('es-CO', {\n  timeZone: 'America/Bogota',\n  day: 'numeric',\n  month: 'long',\n  year: 'numeric'\n});\n\nconst startText = start.toLocaleTimeString('es-CO', {\n  timeZone: 'America/Bogota',\n  hour: 'numeric',\n  minute: '2-digit',\n  hour12: true\n});\n\nconst endText = end.toLocaleTimeString('es-CO', {\n  timeZone: 'America/Bogota',\n  hour: 'numeric',\n  minute: '2-digit',\n  hour12: true\n});\n\nconst draft = {\n  pending_action: 'create_reservation',\n  awaiting_confirmation: true,\n  telegram_chat_id: telegramChatId,\n  target_user_id: targetUserId,\n  room_id: roomId,\n  room_name: roomName,\n  start_time: startTime,\n  end_time: endTime,\n  date_text: dateText,\n  start_text: startText,\n  end_text: endText,\n  created_at: new Date().toISOString()\n};\n\nreturn [\n  {\n    json: {\n      success: true,\n      telegram_chat_id: telegramChatId,\n      redis_key: `hubux:reservation_draft:${telegramChatId}`,\n      redis_value: JSON.stringify(draft),\n      message_to_user:\n`Te resumo 👇\n\n📍 Sala: ${roomName}\n📅 Fecha: ${dateText}\n🕒 Hora: ${startText}\n⏳ Duración: hasta las ${endText}\n\n¿Te lo confirmo así?`,\n      draft\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        0
+      ],
+      "id": "abd4fea8-297d-42e9-bb21-57afad9b5e33",
+      "name": "Normalizar borrador"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "29422218-5fed-4827-a64a-04dbc54d000d",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        368,
+        0
+      ],
+      "id": "664f7ebe-1385-4dd9-90af-69b87dbe6d56",
+      "name": "Hay error en borrador?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      success: false,\n      action: $json.action ?? 'draft_error',\n      message_to_user: $json.message_to_user ?? 'No pude preparar la reserva pendiente.',\n      data: null,\n      missing_fields: [],\n      next_action: null,\n      error: $json.error ?? 'Error desconocido'\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        -96
+      ],
+      "id": "47f3a4ef-0b6c-493e-9285-60349e00d202",
+      "name": "Responder error borrador"
+    },
+    {
+      "parameters": {
+        "content": "## Guardar borrador reserva\n\nEste workflow guarda temporalmente una reserva pendiente antes de crearla de forma definitiva.\n\nEntrada esperada:\n- telegram_chat_id\n- target_user_id\n- room_id\n- room_name\n- start_time\n- end_time\n\nFlujo general:\nMCP Server → Guardar borrador reserva → Validar datos mínimos → Verificar disponibilidad/conflicto → Guardar borrador en Redis → Responder resumen\n\nPuntos clave:\n- Se usa antes de confirmar una reserva nueva.\n- No crea la reserva final en la base de datos.\n- Guarda los datos bajo una key asociada al telegram_chat_id.\n- Si el espacio está libre, devuelve un resumen para pedir confirmación al usuario.\n- Si el espacio está ocupado, no guarda el borrador y debe devolver el conflicto de horario.\n- La creación final se hace después con Confirmar_reserva_pendiente.\n\nSalida esperada:\n- success\n- action\n- reservation_draft\n- message",
+        "height": 576,
+        "width": 720
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -80,
+        -608
+      ],
+      "typeVersion": 1,
+      "id": "0611aad6-0c47-4ea7-af3c-16f39bb252d3",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar borrador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar draft en Redis": {
+      "main": [
+        [
+          {
+            "node": "Respuesta guardar borrador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar borrador": {
+      "main": [
+        [
+          {
+            "node": "Hay error en borrador?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay error en borrador?": {
+      "main": [
+        [
+          {
+            "node": "Responder error borrador",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar draft en Redis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder error borrador": {
+      "main": [
+        [
+          {
+            "node": "Respuesta guardar borrador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6a68484c-3878-4d99-b44f-87aa8db5e5e7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "Cy8PGp9vOiaE9eht",
+  "tags": []
+}

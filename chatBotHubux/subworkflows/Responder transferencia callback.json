@@ -1,0 +1,646 @@
+{
+  "name": "Responder transferencia callback",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "callback_data"
+            },
+            {
+              "name": "telegram_user_id",
+              "type": "number"
+            },
+            {
+              "name": "telegram_chat_id",
+              "type": "number"
+            },
+            {
+              "name": "callback_message_id",
+              "type": "number"
+            },
+            {
+              "name": "telegram_first_name"
+            },
+            {
+              "name": "callback_query_id"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -240,
+        0
+      ],
+      "id": "7277b3e8-06a4-470c-adaf-a9345662d81a",
+      "name": "Execute Workflow Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json || {};\n\nconst callbackData = String(input.callback_data || '').trim();\nconst [rawAction, rawTransferId] = callbackData.split(':');\n\nconst transferId = Number(rawTransferId || 0);\n\nlet action = null;\n\nif (rawAction === 'transfer_accept') {\n  action = 'accept';\n}\n\nif (rawAction === 'transfer_reject') {\n  action = 'reject';\n}\n\nreturn [\n  {\n    json: {\n      callback_query_id: String(input.callback_query_id || ''),\n      callback_data: callbackData,\n      raw_action: rawAction,\n      action,\n      transfer_id: transferId,\n      telegram_user_id: Number(input.telegram_user_id || 0),\n      telegram_chat_id: Number(input.telegram_chat_id || 0),\n      callback_message_id: Number(input.callback_message_id || 0),\n      telegram_first_name: input.telegram_first_name || '',\n      response_message:\n        action === 'accept'\n          ? 'Listo, te la paso'\n          : 'No puedo ceder la reserva en este momento'\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        64
+      ],
+      "id": "12591d63-85cf-4268-b89d-fbb93fb26de4",
+      "name": "Normalizar callback"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegram_chat_id }}",
+        "text": "No pude procesar esta respuesta. La solicitud no tiene un identificador válido.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        656,
+        160
+      ],
+      "id": "74c47508-d8b7-4475-a49e-3ff854e475b9",
+      "name": "Send a text message",
+      "webhookId": "b84ace07-0090-4d96-ae19-3897c3ae8a2a",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  id,\n  name,\n  telegram_id\nFROM users\nWHERE telegram_id = '{{ $json.telegram_user_id }}'\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        624,
+        -96
+      ],
+      "id": "4fca9685-6700-4c50-bb34-2849a7e3afc5",
+      "name": "Buscar usuario dueño",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalizar callback').first().json.telegram_chat_id }}",
+        "text": "No pude identificar tu usuario de Hubux para responder esta solicitud.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        976,
+        144
+      ],
+      "id": "0e088719-5b9e-4f39-9d92-7a85579799ed",
+      "name": "Send a text message1",
+      "webhookId": "b84ace07-0090-4d96-ae19-3897c3ae8a2a",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const callback = $('Normalizar callback').first().json;\nconst user = $json;\n\nreturn [\n  {\n    json: {\n      transfer_id: callback.transfer_id,\n      action: callback.action,\n      accept: callback.action === 'accept',\n      target_user_id: Number(user.id),\n      owner_name: user.name || 'Usuario',\n      telegram_chat_id: callback.telegram_chat_id,\n      callback_message_id: callback.callback_message_id,\n      response_message: callback.response_message\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        -192
+      ],
+      "id": "80b6a1dd-0402-465a-a841-2c0f3fa58e9c",
+      "name": "Preparar respuesta transferencia"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://hubux.api.ia-academy.com.co/api/reservations/transfers/' + $json.transfer_id + '/respond' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer REEMPLAZAR_CON_SECRETO_SEGURO:' + $json.target_user_id }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  accept: $json.accept,\n  response_message: $json.response_message\n} }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1264,
+        -192
+      ],
+      "id": "04561616-99d9-4746-9f4e-c33b44476b3f",
+      "name": "Responder transferencia"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const original = $('Preparar respuesta transferencia').first().json;\n\n  const body = item.json.body ?? item.json;\n  const statusCode = item.json.statusCode ?? item.json.status ?? null;\n\n  const hasHttpError =\n    statusCode && (Number(statusCode) < 200 || Number(statusCode) >= 300);\n\n  const hasBackendError =\n    !!body.error || body.success === false;\n\n  if (hasHttpError || hasBackendError) {\n    return {\n      json: {\n        success: false,\n        action: original.action,\n        transfer_id: original.transfer_id,\n        telegram_chat_id: original.telegram_chat_id,\n        message:\n          body.error ||\n          body.message ||\n          'No pude responder la solicitud de transferencia.',\n        raw_response: body\n      }\n    };\n  }\n\n  const successMessage =\n    original.accept === true\n      ? '✅ Transferencia aceptada correctamente. La reserva fue cedida al solicitante.'\n      : '❌ Transferencia rechazada correctamente. La reserva se mantiene a tu nombre.';\n\n  return {\n    json: {\n      success: true,\n      action: original.action,\n      transfer_id: original.transfer_id,\n      telegram_chat_id: original.telegram_chat_id,\n      message: body.message || successMessage,\n      user_message: body.message || successMessage,\n      raw_response: body\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        -192
+      ],
+      "id": "ce05af49-20cd-4113-884f-03490f0522c2",
+      "name": "Normalizar respuesta backend"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegram_chat_id }}",
+        "text": "={{ $json.success ? $json.user_message : 'No pude procesar la respuesta. ' + $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1696,
+        -384
+      ],
+      "id": "4e361909-a0de-4240-b113-3c6f26d36029",
+      "name": "Send a text message2",
+      "webhookId": "5b77cbbf-6293-4482-a356-963f3cca5040",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "eb96719d-8ac5-4d17-9f3e-ba945efe94dd",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "4ab29413-22d4-430b-b45c-6e9fbdc3c911",
+              "leftValue": "={{ $json.transfer_id }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            },
+            {
+              "id": "afbfb92e-aa1d-4ae8-86cb-b03ce8cc1692",
+              "leftValue": "={{ $json.telegram_user_id }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "3f8afc46-593b-4c7f-9bbd-7af32baad1d1",
+      "name": "Callback válido"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "28cce690-fee0-4d3b-a3d3-97ae836be262",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        832,
+        -96
+      ],
+      "id": "a8b3423c-3ae2-4526-88eb-4a0aa7835d6c",
+      "name": "Usuario encontrado?"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.callback_query_id }}",
+        "additionalFields": {
+          "show_alert": false,
+          "text": "Procesando respuesta..."
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        48,
+        -160
+      ],
+      "id": "50394c07-aa82-4df8-803b-65081a88d252",
+      "name": "Answer Callback Query",
+      "webhookId": "ef97499d-c4ad-4bd9-bf24-4bab1d8fbdb3",
+      "alwaysOutputData": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b6dd54a5-83fc-43a8-8eb5-f5e37a6270b5",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1696,
+        -112
+      ],
+      "id": "957cd536-0a04-4f34-9831-6108d55f79d0",
+      "name": "Transferencia procesada con éxito?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  rt.id AS transfer_id,\n  rt.status_id AS transfer_status_id,\n  rt.response_message,\n  rt.from_user_id AS owner_user_id,\n  rt.to_user_id AS requester_user_id,\n\n  requester.name AS requester_name,\n  requester.telegram_id AS requester_telegram_id,\n\n  owner.name AS owner_name,\n  owner.telegram_id AS owner_telegram_id,\n\n  original_r.id AS original_reservation_id,\n  original_r.room_id,\n  original_r.start_time,\n  original_r.end_time,\n  original_r.status_id AS original_reservation_status_id,\n\n  new_r.id AS new_reservation_id,\n  new_r.status_id AS new_reservation_status_id,\n\n  rooms.name AS room_name\n\nFROM reservation_transfers rt\n\nJOIN reservations original_r\n  ON original_r.id = rt.reservation_id\n\nLEFT JOIN reservations new_r\n  ON new_r.room_id = original_r.room_id\n  AND new_r.user_id = rt.to_user_id\n  AND new_r.start_time = original_r.start_time\n  AND new_r.end_time = original_r.end_time\n  AND new_r.status_id = 1\n\nLEFT JOIN users requester\n  ON requester.id = rt.to_user_id\n\nLEFT JOIN users owner\n  ON owner.id = rt.from_user_id\n\nLEFT JOIN rooms\n  ON rooms.id = original_r.room_id\n\nWHERE rt.id = {{ $json.transfer_id }}\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1952,
+        -272
+      ],
+      "id": "4a09d713-dca0-4965-9b38-f502759f0fda",
+      "name": "Buscar datos del solicitante",
+      "credentials": {
+        "postgres": {
+          "id": "YScTgMYxz06MpI3m",
+          "name": "Pruebas Himayrob"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const backendResult = $('Normalizar respuesta backend').first().json;\nconst row = $json;\n\nconst parseDbUtcDate = (value) => {\n  if (!value) return null;\n\n  const raw = String(value).trim();\n\n  // Si viene como 2026-05-01 16:00:00.000, lo tratamos como UTC.\n  if (!raw.endsWith('Z') && !/[+-]\\d{2}:\\d{2}$/.test(raw)) {\n    return new Date(raw.replace(' ', 'T') + 'Z');\n  }\n\n  return new Date(raw);\n};\n\nconst formatDate = (value) => {\n  const d = parseDbUtcDate(value);\n  if (!d || Number.isNaN(d.getTime())) return 'fecha no disponible';\n\n  return d.toLocaleDateString('es-CO', {\n    timeZone: 'America/Bogota',\n    day: 'numeric',\n    month: 'long',\n    year: 'numeric',\n  });\n};\n\nconst formatTime = (value) => {\n  const d = parseDbUtcDate(value);\n  if (!d || Number.isNaN(d.getTime())) return 'hora no disponible';\n\n  return d.toLocaleTimeString('es-CO', {\n    timeZone: 'America/Bogota',\n    hour: 'numeric',\n    minute: '2-digit',\n    hour12: true,\n  });\n};\n\nconst roomName =\n  row.room_name ||\n  `Sala ${row.room_id}`;\n\nconst dateText = formatDate(row.start_time);\nconst startText = formatTime(row.start_time);\nconst endText = formatTime(row.end_time);\n\nconst accepted = backendResult.action === 'accept';\n\nlet message;\n\nif (accepted) {\n  if (row.new_reservation_id) {\n    message =\n`✅ Tu solicitud fue aceptada.\n\nYa tienes el espacio reservado:\n\n📍 Sala: ${roomName}\n📅 Fecha: ${dateText}\n🕒 Hora: ${startText} - ${endText}`;\n  } else {\n    message =\n`✅ Tu solicitud fue aceptada.\n\nLa transferencia fue aprobada, pero no pude confirmar el ID de la nueva reserva en este momento.\n\n📍 Sala: ${roomName}\n📅 Fecha: ${dateText}\n🕒 Hora: ${startText} - ${endText}`;\n  }\n} else {\n  message =\n`❌ Tu solicitud fue rechazada.\n\nEl espacio no fue cedido:\n\n📍 Sala: ${roomName}\n📅 Fecha: ${dateText}\n🕒 Hora: ${startText} - ${endText}`;\n}\n\nreturn [\n  {\n    json: {\n      transfer_id: row.transfer_id,\n      requester_user_id: row.requester_user_id,\n      requester_name: row.requester_name || 'Usuario',\n      requester_telegram_id:\n        row.requester_telegram_id !== undefined && row.requester_telegram_id !== null\n          ? String(row.requester_telegram_id)\n          : null,\n\n      owner_user_id: row.owner_user_id,\n      owner_name: row.owner_name || 'Usuario',\n\n      action: backendResult.action,\n      accepted,\n\n      room_id: row.room_id,\n      room_name: roomName,\n      start_time: row.start_time,\n      end_time: row.end_time,\n\n      original_reservation_id: row.original_reservation_id,\n      new_reservation_id: row.new_reservation_id || null,\n\n      message,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        -272
+      ],
+      "id": "04bf8b86-9d4f-4347-9139-b0c05870ea73",
+      "name": "Preparar mensaje solicitante"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2d13e8c9-05b3-4df7-b9c8-3afdceb3953e",
+              "leftValue": "={{ $json.requester_telegram_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2368,
+        -272
+      ],
+      "id": "d6e8a480-f828-4142-8a47-73d0a62565fd",
+      "name": "Solicitante tiene Telegram?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.requester_telegram_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2656,
+        -400
+      ],
+      "id": "d528cc44-ccfb-4b4c-be08-a77949f7c7b0",
+      "name": "Enviar respuesta solicitaud",
+      "webhookId": "47cee3a9-2740-436e-a31b-8962954746a5",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Responder transferencia callback\n\nEste workflow procesa los botones de Telegram para aceptar o rechazar una solicitud de cesión de reserva.\n\nEntrada esperada:\n- callback_data: transfer_accept:<id> o transfer_reject:<id>\n- callback_query_id\n- telegram_user_id\n- telegram_chat_id\n- callback_message_id\n\nFlujo general:\nTelegram callback → Normalizar callback → Buscar dueño por telegram_id → POST /api/reservations/transfers/:id/respond → Notificar resultado\n\nPuntos clave:\n- El botón determina si se envía accept=true o accept=false.\n- El backend actualiza reservation_transfers y, si acepta, transfiere la reserva y crea una nueva para el solicitante.\n- Responde el callback para que Telegram no deje el botón cargando.\n- Notifica al dueño que respondió.\n- Si el solicitante tiene telegram_id, también se le informa si la solicitud fue aceptada o rechazada.\n\nSalida esperada:\n- success\n- action\n- transfer_id\n- message",
+        "height": 544,
+        "width": 896
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        512,
+        -736
+      ],
+      "typeVersion": 1,
+      "id": "9ec7ee7c-9f2b-427c-b4db-04ea96a6dbf1",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback Query",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Normalizar callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar callback": {
+      "main": [
+        [
+          {
+            "node": "Callback válido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar usuario dueño": {
+      "main": [
+        [
+          {
+            "node": "Usuario encontrado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar respuesta transferencia": {
+      "main": [
+        [
+          {
+            "node": "Responder transferencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder transferencia": {
+      "main": [
+        [
+          {
+            "node": "Normalizar respuesta backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar respuesta backend": {
+      "main": [
+        [
+          {
+            "node": "Send a text message2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Transferencia procesada con éxito?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback válido": {
+      "main": [
+        [
+          {
+            "node": "Buscar usuario dueño",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuario encontrado?": {
+      "main": [
+        [
+          {
+            "node": "Preparar respuesta transferencia",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Callback Query": {
+      "main": [
+        []
+      ]
+    },
+    "Transferencia procesada con éxito?": {
+      "main": [
+        [
+          {
+            "node": "Buscar datos del solicitante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar datos del solicitante": {
+      "main": [
+        [
+          {
+            "node": "Preparar mensaje solicitante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar mensaje solicitante": {
+      "main": [
+        [
+          {
+            "node": "Solicitante tiene Telegram?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solicitante tiene Telegram?": {
+      "main": [
+        [
+          {
+            "node": "Enviar respuesta solicitaud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "57095c3b-93eb-4a0a-9e6a-d40e90676d9b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "p7bNt3BZ3GDleO30",
+  "tags": []
+}

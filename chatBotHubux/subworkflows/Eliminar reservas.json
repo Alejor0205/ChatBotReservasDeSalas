@@ -1,0 +1,304 @@
+{
+  "name": "Eliminar reservas",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "reservation_id",
+              "type": "number"
+            },
+            {
+              "name": "target_user_id",
+              "type": "number"
+            },
+            {
+              "name": "confirmed",
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -32,
+        0
+      ],
+      "id": "8022652f-bbfe-4c98-93e0-752cbd518940",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const rawInput = item.json || {};\n\n  const input = Object.fromEntries(\n    Object.entries(rawInput).map(([key, value]) => [String(key).trim(), value])\n  );\n\n  const safeJsonParse = (value) => {\n    if (typeof value !== 'string') return value;\n    try {\n      return JSON.parse(value);\n    } catch (error) {\n      return {};\n    }\n  };\n\n  let parsedQuery = {};\n\n  if (input.query !== undefined && input.query !== null) {\n    parsedQuery = safeJsonParse(input.query);\n  }\n\n  if (Array.isArray(parsedQuery)) {\n    parsedQuery = parsedQuery[0] || {};\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'string') {\n    parsedQuery = safeJsonParse(parsedQuery.query);\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'object' && parsedQuery.query !== null) {\n    parsedQuery = parsedQuery.query;\n  }\n\n  const queryData = parsedQuery?.data || {};\n  const inputData = input?.data || {};\n\n  const cleanNumber = (value) => {\n    if (value === undefined || value === null || value === '') return null;\n    const numberValue = Number(value);\n    if (!Number.isFinite(numberValue) || numberValue === 0) return null;\n    return numberValue;\n  };\n\n  const cleanString = (value) => {\n    if (value === undefined || value === null || value === '') return null;\n    return String(value);\n  };\n\n  const cleanBoolean = (value) => {\n    return value === true || String(value).toLowerCase() === 'true';\n  };\n\n  const reservation_id =\n    cleanNumber(inputData.reservation_id) ??\n    cleanNumber(queryData.reservation_id) ??\n    cleanNumber(input.reservation_id) ??\n    cleanNumber(parsedQuery.reservation_id) ??\n    null;\n\n  const target_user_id =\n    cleanNumber(inputData.target_user_id) ??\n    cleanNumber(queryData.target_user_id) ??\n    cleanNumber(input.target_user_id) ??\n    cleanNumber(parsedQuery.target_user_id) ??\n    null;\n\n  const reason =\n    cleanString(inputData.reason) ??\n    cleanString(queryData.reason) ??\n    cleanString(input.reason) ??\n    cleanString(parsedQuery.reason) ??\n    'No especificado';\n\n  const confirmed =\n    cleanBoolean(inputData.confirmed) ||\n    cleanBoolean(queryData.confirmed) ||\n    cleanBoolean(input.confirmed) ||\n    cleanBoolean(parsedQuery.confirmed);\n\n  return {\n    json: {\n      reservation_id,\n      target_user_id,\n      reason,\n      confirmed,\n\n      debug_original_input: rawInput,\n      debug_clean_input: input,\n      debug_parsed_query: parsedQuery,\n      debug_query_data: queryData\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        0
+      ],
+      "id": "80be0dd7-a49f-4dd2-966f-2fa504880f53",
+      "name": "Normalizar entrada"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "753be365-2a50-4ef8-9e35-fb878f37470b",
+              "leftValue": "={{ $json.reservation_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "5a8ebfaa-df94-4bce-abf8-00691a9b89e8",
+              "leftValue": "={{ $json.target_user_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        384,
+        0
+      ],
+      "id": "3b1b5ef0-d181-480e-8982-cbe0fd4693e9",
+      "name": "Datos minimos completos?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n\n  let message = '';\n\n  if (!d.reservation_id) {\n    message = 'Necesito saber cuál reserva quieres cancelar. Puedes decirme el código o consultar primero tus reservas.';\n  } else if (!d.target_user_id) {\n    message = 'No pude cancelar la reserva porque no recibí el usuario interno.';\n  } else {\n    message = 'Faltan datos para continuar con la cancelación.';\n  }\n\n  return {\n    json: {\n      success: false,\n      action: 'missing_data',\n      message\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        192
+      ],
+      "id": "2bfdbb3c-4d92-4821-b20f-de0ce5ab7b4c",
+      "name": "Responder dato faltante"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "257ac8bf-9baa-46a1-82e8-e2aba5c38582",
+              "leftValue": "={{ $json.confirmed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        576,
+        0
+      ],
+      "id": "b160c2af-135b-41a9-bc09-3d6575b493ae",
+      "name": "Usuario confirmó?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n\n  return {\n    json: {\n      success: false,\n      action: 'needs_confirmation',\n      message:\n`Antes de cancelar, confirma esta acción:\n\n🆔 Reserva: ${d.reservation_id}\n📝 Motivo: ${d.reason}\n\n¿Confirmas que deseas cancelar esta reserva?`\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        192
+      ],
+      "id": "ceb0d161-1f15-47c9-8314-a18400a55611",
+      "name": "Pedir confirmación"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Normalizar entrada').first().json;\n\nconst statusCode = $json.statusCode ?? $json.status ?? 200;\nconst body = $json.body ?? $json;\n\nconst messageText = [\n  body?.message,\n  body?.error,\n  body?.details,\n  typeof body === 'string' ? body : ''\n].filter(Boolean).join(' | ');\n\nconst normalizedMessage = String(messageText || '').toLowerCase();\n\nif (statusCode >= 200 && statusCode < 300) {\n  return [{\n    json: {\n      success: true,\n      action: 'reservation_cancelled',\n      reservation_id: original.reservation_id,\n      message:\n`✅ Reserva cancelada exitosamente.\n\n🆔 Reserva: ${original.reservation_id}\n📝 Motivo: ${original.reason || 'No especificado'}`\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no tienes permiso') || normalizedMessage.includes('el usuario no puede cambiar el estado')) {\n  return [{\n    json: {\n      success: false,\n      action: 'cancel_error',\n      message: 'No tienes permiso para cancelar esa reserva.'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no existe') || normalizedMessage.includes('reservation not found')) {\n  return [{\n    json: {\n      success: false,\n      action: 'cancel_error',\n      message: 'No encontré una reserva con ese código.'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('only active reservations can be cancelled')) {\n  return [{\n    json: {\n      success: false,\n      action: 'cancel_error',\n      message: 'Esa reserva no se puede cancelar porque ya no está activa.'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no autenticado')) {\n  return [{\n    json: {\n      success: false,\n      action: 'cancel_error',\n      message: 'No pude cancelar la reserva porque la autenticación no fue válida.'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    success: false,\n    action: 'cancel_error',\n    message: body?.message\n      ? `No pude cancelar la reserva. ${body.message}`\n      : 'Hubo un problema al cancelar la reserva.'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "e9fad583-a1fc-4f14-80a3-e013247ce365",
+      "name": "Formatear respuesta cancelación"
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ 'https://hubux.api.ia-academy.com.co/api/reservations/' + $json.reservation_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer REEMPLAZAR_CON_SECRETO_SEGURO:' + $json.target_user_id }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { reason: $json.reason } }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        816,
+        0
+      ],
+      "id": "e237989a-6f4a-4f27-904f-5cbb24a5d4a6",
+      "name": "Cancelar reserva",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "content": "## Eliminar reserva\n\nEste workflow cancela una reserva existente del usuario autenticado.\n\nEntrada esperada:\n- reservation_id\n- target_user_id\n- confirmed\n\nFlujo general:\nMCP Server → Eliminar reserva → Validar datos mínimos → DELETE /api/reservations/:id o actualizar estado → Normalizar respuesta\n\nPuntos clave:\n- Solo debe ejecutarse cuando la reserva ya fue identificada correctamente.\n- Requiere confirmación explícita del usuario antes de cancelar.\n- No debe ejecutarse con reservation_id vacío, 0 o inventado.\n- Si el usuario no indica cuál reserva cancelar, primero se debe usar Listar_reservas.\n- Si el backend responde error, devuelve un mensaje controlado y no confirma la cancelación.\n\nSalida esperada:\n- success\n- action\n- reservation_id\n- message",
+        "height": 480,
+        "width": 912
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        80,
+        -528
+      ],
+      "typeVersion": 1,
+      "id": "2035a6b8-f78b-4094-99d4-584e83f9e501",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar entrada": {
+      "main": [
+        [
+          {
+            "node": "Datos minimos completos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Datos minimos completos?": {
+      "main": [
+        [
+          {
+            "node": "Usuario confirmó?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder dato faltante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuario confirmó?": {
+      "main": [
+        [
+          {
+            "node": "Cancelar reserva",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir confirmación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancelar reserva": {
+      "main": [
+        [
+          {
+            "node": "Formatear respuesta cancelación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "74736616-42ce-456b-871a-81e58a398659",
+  "meta": {
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "gL10LsdKnfxnGt5H",
+  "tags": []
+}

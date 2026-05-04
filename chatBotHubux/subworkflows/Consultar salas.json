@@ -1,0 +1,123 @@
+{
+  "name": "Consultar salas",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "query"
+            },
+            {
+              "name": "target_user_id",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -352,
+        -32
+      ],
+      "id": "f4f7c11b-0ac6-46a3-b22d-ddb1895453df",
+      "name": "Recibir peticion de consultar salas"
+    },
+    {
+      "parameters": {
+        "url": "https://hubux.api.ia-academy.com.co/api/rooms",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer REEMPLAZAR_CON_SECRETO_SEGURO:' + $json.target_user_id }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -112,
+        -32
+      ],
+      "id": "5c14a446-c77f-4bc7-b2ff-9822240239a4",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = items.map(item => item.json);\n\n// Soporta varias formas posibles de respuesta del HTTP:\n// 1. array directo\n// 2. { data: [...] }\n// 3. { rooms: [...] }\n// 4. { body: [...] }\nlet rawRooms;\n\nif (Array.isArray(input) && input.length > 1) {\n  rawRooms = input;\n} else if (Array.isArray(input[0])) {\n  rawRooms = input[0];\n} else {\n  rawRooms =\n    input[0]?.rooms ??\n    input[0]?.data?.rooms ??\n    input[0]?.data ??\n    input[0]?.body?.rooms ??\n    input[0]?.body?.data ??\n    input[0]?.body ??\n    input;\n}\n\nconst rooms = Array.isArray(rawRooms) ? rawRooms : [];\n\nconst activeRooms = rooms.filter(room => room && room.is_active !== false);\n\nif (activeRooms.length === 0) {\n  return [\n    {\n      json: {\n        success: true,\n        action: 'rooms_listed',\n        count: 0,\n        rooms: [],\n        message: 'No encontré salas activas disponibles en este momento.'\n      }\n    }\n  ];\n}\n\nconst formatAmenities = (amenities) => {\n  if (!Array.isArray(amenities) || amenities.length === 0) {\n    return 'Sin amenidades registradas';\n  }\n\n  const names = amenities\n    .map((amenity) => {\n      if (typeof amenity === 'string') return amenity;\n      return amenity.name || amenity.title || amenity.description || null;\n    })\n    .filter(Boolean);\n\n  return names.length > 0 ? names.join(', ') : 'Sin amenidades registradas';\n};\n\nconst formattedRooms = activeRooms.map((room) => {\n  return {\n    id: room.id,\n    name: room.name || ('Sala ' + room.id),\n    capacity: room.capacity ?? null,\n    description: room.description || 'Sin descripción registrada',\n    zone_id: room.zone_id ?? null,\n    amenities: room.amenities || []\n  };\n});\n\nconst lines = formattedRooms.map((room, index) => {\n  const capacityText =\n    room.capacity !== null && room.capacity !== undefined\n      ? room.capacity + ' personas'\n      : 'No registrada';\n\n  const amenitiesText = formatAmenities(room.amenities);\n\n  return (\n    (index + 1) + '. 📍 ' + room.name + '\\n' +\n    '👥 Capacidad: ' + capacityText + '\\n' +\n    '📝 Descripción: ' + room.description + '\\n' +\n    '🧩 Amenidades: ' + amenitiesText\n  );\n});\n\nconst message =\n  'Estas son las salas disponibles:\\n\\n' +\n  lines.join('\\n\\n');\n\nreturn [\n  {\n    json: {\n      success: true,\n      action: 'rooms_listed',\n      count: formattedRooms.length,\n      rooms: formattedRooms,\n      message: message\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        -32
+      ],
+      "id": "dd1960af-a0e3-4823-b628-342ca817b250",
+      "name": "normalizar respuesta"
+    },
+    {
+      "parameters": {
+        "content": "## Consultar salas\n\nEste workflow recibe una búsqueda de sala desde el agente y consulta el backend de Hubux para obtener las salas disponibles.\n\nEntrada esperada:\n- query: nombre o referencia de la sala\n- target_user_id: usuario interno autenticado\n\nFlujo general:\nMCP Server → Consultar salas → Validar usuario → GET /api/rooms → Formatear respuesta\n\nPuntos clave:\n- El backend requiere Authorization con el formato Bearer <hash>:<target_user_id>.\n- Si falta target_user_id, no debe llamar al backend.\n- La respuesta se formatea para que el agente pueda identificar room_id, nombre oficial, capacidad y descripción.\n- Sirve para resolver nombres parciales como “auditorio”, “opalo” o “sala de reuniones”.\n\nSalida esperada:\n- success\n- action\n- rooms\n- count\n- message",
+        "height": 544,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -352,
+        -608
+      ],
+      "typeVersion": 1,
+      "id": "86e51282-246a-449a-acb0-2d48b96a0052",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Recibir peticion de consultar salas": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "normalizar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6fbcf59b-5f29-48c0-958a-235d6843b7c8",
+  "meta": {
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "GJ0zuSj9ssqXX7Jv",
+  "tags": []
+}

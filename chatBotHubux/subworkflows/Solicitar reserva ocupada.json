@@ -1,0 +1,613 @@
+{
+  "name": "Solicitar reserva ocupada",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "request_message"
+            },
+            {
+              "name": "confirmed",
+              "type": "boolean"
+            },
+            {
+              "name": "target_user_id",
+              "type": "number"
+            },
+            {
+              "name": "room_id",
+              "type": "number"
+            },
+            {
+              "name": "room_name"
+            },
+            {
+              "name": "start_time"
+            },
+            {
+              "name": "end_time"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "71d0cbf8-bc9b-4512-be7e-7b4b8df7e8f3",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const rawInput = item.json || {};\n\n  const input = Object.fromEntries(\n    Object.entries(rawInput).map(([key, value]) => [String(key).trim(), value])\n  );\n\n  const safeJsonParse = (value) => {\n    if (typeof value !== 'string') return value;\n    try {\n      return JSON.parse(value);\n    } catch (error) {\n      return {};\n    }\n  };\n\n  let parsedQuery = {};\n\n  if (input.query !== undefined && input.query !== null) {\n    parsedQuery = safeJsonParse(input.query);\n  }\n\n  if (Array.isArray(parsedQuery)) {\n    parsedQuery = parsedQuery[0] || {};\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'string') {\n    parsedQuery = safeJsonParse(parsedQuery.query);\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'object' && parsedQuery.query !== null) {\n    parsedQuery = parsedQuery.query;\n  }\n\n  const queryData = parsedQuery?.data || {};\n  const inputData = input?.data || {};\n\n  const cleanNumber = (value) => {\n    if (value === undefined || value === null || value === '') return null;\n    const numberValue = Number(value);\n    if (!Number.isFinite(numberValue) || numberValue === 0) return null;\n    return numberValue;\n  };\n\n  const cleanString = (value) => {\n    if (value === undefined || value === null || value === '') return null;\n    return String(value);\n  };\n\n  const cleanBoolean = (value) => {\n    return value === true || String(value).toLowerCase() === 'true';\n  };\n\n  const room_id =\n    cleanNumber(inputData.room_id) ??\n    cleanNumber(queryData.room_id) ??\n    cleanNumber(input.room_id) ??\n    cleanNumber(parsedQuery.room_id) ??\n    null;\n\n  const room_name =\n    cleanString(inputData.room_name) ??\n    cleanString(queryData.room_name) ??\n    cleanString(input.room_name) ??\n    cleanString(parsedQuery.room_name) ??\n    null;\n\n  const start_time =\n    cleanString(inputData.start_time) ??\n    cleanString(queryData.start_time) ??\n    cleanString(input.start_time) ??\n    cleanString(parsedQuery.start_time) ??\n    null;\n\n  const end_time =\n    cleanString(inputData.end_time) ??\n    cleanString(queryData.end_time) ??\n    cleanString(input.end_time) ??\n    cleanString(parsedQuery.end_time) ??\n    null;\n\n  const target_user_id =\n    cleanNumber(inputData.target_user_id) ??\n    cleanNumber(queryData.target_user_id) ??\n    cleanNumber(input.target_user_id) ??\n    cleanNumber(parsedQuery.target_user_id) ??\n    null;\n\n  const request_message =\n    cleanString(inputData.request_message) ??\n    cleanString(queryData.request_message) ??\n    cleanString(input.request_message) ??\n    cleanString(parsedQuery.request_message) ??\n    'Hola, quiero solicitar este espacio para ese horario.';\n\n  const confirmed =\n    cleanBoolean(inputData.confirmed) ||\n    cleanBoolean(queryData.confirmed) ||\n    cleanBoolean(input.confirmed) ||\n    cleanBoolean(parsedQuery.confirmed);\n\n  return {\n    json: {\n      room_id,\n      room_name,\n      start_time,\n      end_time,\n      target_user_id,\n      request_message,\n      confirmed,\n\n      debug_original_input: rawInput,\n      debug_clean_input: input,\n      debug_parsed_query: parsedQuery,\n      debug_query_data: queryData\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "3b9e9403-14b9-4099-a73d-210ba0b90076",
+      "name": "Normalizar entrada"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "dc392227-6149-48c6-8abc-1266542e2c5e",
+              "leftValue": "={{ $json.room_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "1dc2d20f-c076-48b0-9dbe-de59c993d84a",
+              "leftValue": "={{ $json.start_time }}",
+              "rightValue": "",
+              "operator": {
+                "type": "dateTime",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "7c667432-006b-48bb-9833-ddabc83c2d72",
+              "leftValue": "={{ $json.end_time }}",
+              "rightValue": "",
+              "operator": {
+                "type": "dateTime",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "d2150d2b-67c1-49a8-87b0-d03f5e199384",
+              "leftValue": "={{ $json.target_user_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "dd61c5d5-9918-4129-9022-a2ca0f2c095e",
+      "name": "Tiene datos mínimos?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n\n  let message = '';\n\n  if (!d.room_id || !d.room_name) {\n    message = 'No pude identificar correctamente la sala ocupada que quieres solicitar.';\n  } else if (!d.start_time || !d.end_time) {\n    message = 'No tengo claro el horario que quieres solicitar para ese espacio.';\n  } else if (!d.target_user_id) {\n    message = 'No pude preparar la solicitud porque no recibí el usuario interno.';\n  } else {\n    message = 'Faltan datos para continuar con la solicitud.';\n  }\n\n  return {\n    json: {\n      success: false,\n      action: 'missing_data',\n      message\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        192
+      ],
+      "id": "7ab59c30-e36b-4f16-bbf8-0e9741bb7aa4",
+      "name": "Responder dato faltante"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n\n  const safeDate = (iso) => {\n    const x = new Date(iso);\n    return isNaN(x.getTime()) ? null : x;\n  };\n\n  const formatDate = (iso) => {\n    const x = safeDate(iso);\n    if (!x) return 'Fecha no disponible';\n    return x.toLocaleDateString('es-CO', {\n      timeZone: 'America/Bogota',\n      day: 'numeric',\n      month: 'long',\n      year: 'numeric'\n    });\n  };\n\n  const formatTime = (iso) => {\n    const x = safeDate(iso);\n    if (!x) return 'Hora no disponible';\n    return x.toLocaleTimeString('es-CO', {\n      timeZone: 'America/Bogota',\n      hour: 'numeric',\n      minute: '2-digit',\n      hour12: true\n    });\n  };\n\n  return {\n    json: {\n      success: false,\n      action: 'needs_confirmation',\n      message:\n`Voy a enviar esta solicitud para pedir el espacio ocupado:\n\n📍 Sala: ${d.room_name || 'Sala no disponible'}\n📅 Fecha: ${formatDate(d.start_time)}\n🕒 Hora: ${formatTime(d.start_time)} - ${formatTime(d.end_time)}\n📝 Mensaje: ${d.request_message}\n\n¿La envío?`\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        192
+      ],
+      "id": "0747204a-cc1f-466d-9b43-7bb1cac0333c",
+      "name": "Pedir confirmación cesión"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0c395901-bb5a-4bf0-bd83-0a612340c1cd",
+              "leftValue": "={{ $json.confirmed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        624,
+        -16
+      ],
+      "id": "8977d92a-220a-49fc-bd00-0f1eb617b575",
+      "name": "Usuario confirmó cesión?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Normalizar respuesta solicitud').first().json;\nconst body = original.raw_response ?? {};\nconst statusCode = original.success ? 200 : 500;\n\nconst messageText = [\n  body?.message,\n  body?.error,\n  body?.details,\n  typeof body === 'string' ? body : ''\n].filter(Boolean).join(' | ');\n\nconst normalizedMessage = String(messageText || '').toLowerCase();\n\nconst safeDate = (iso) => {\n  const d = new Date(iso);\n  return isNaN(d.getTime()) ? null : d;\n};\n\nconst formatDate = (iso) => {\n  const d = safeDate(iso);\n  if (!d) return 'Fecha no disponible';\n  return d.toLocaleDateString('es-CO', {\n    timeZone: 'America/Bogota',\n    day: 'numeric',\n    month: 'long',\n    year: 'numeric'\n  });\n};\n\nconst formatTime = (iso) => {\n  const d = safeDate(iso);\n  if (!d) return 'Hora no disponible';\n  return d.toLocaleTimeString('es-CO', {\n    timeZone: 'America/Bogota',\n    hour: 'numeric',\n    minute: '2-digit',\n    hour12: true\n  });\n};\n\nif (statusCode >= 200 && statusCode < 300) {\n  const requestResult =\n    body.request ??\n    body.transfer_request ??\n    body.data ??\n    body;\n\n  return [{\n    json: {\n      success: true,\n      action: 'occupied_reservation_requested',\n      request_id: requestResult?.id ?? null,\n      message:\n`✅ Solicitud enviada exitosamente.\n\n📍 Sala: ${original.room_name || 'Sala no disponible'}\n📅 Fecha: ${formatDate(original.start_time)}\n🕒 Hora: ${formatTime(original.start_time)} - ${formatTime(original.end_time)}\n📝 Mensaje: ${original.request_message}`\n    }\n  }];\n}\n\nif (normalizedMessage.includes('you already own this reservation')) {\n  return [{\n    json: {\n      success: false,\n      action: 'request_error',\n      message: 'Esa reserva ya te pertenece, así que no necesitas solicitarla.'\n    }\n  }];\n}\n\nif (\n  normalizedMessage.includes('no active reservation') ||\n  normalizedMessage.includes('not found') ||\n  normalizedMessage.includes('overlap')\n) {\n  return [{\n    json: {\n      success: false,\n      action: 'request_error',\n      message: 'No encontré una reserva activa que coincida con esa sala y ese horario.'\n    }\n  }];\n}\n\nif (\n  normalizedMessage.includes('already a pending transfer') ||\n  normalizedMessage.includes('already pending request') ||\n  normalizedMessage.includes('pending')\n) {\n  return [{\n    json: {\n      success: false,\n      action: 'request_error',\n      message: 'Ya existe una solicitud pendiente para ese espacio en ese horario.'\n    }\n  }];\n}\n\nif (normalizedMessage.includes('no autenticado')) {\n  return [{\n    json: {\n      success: false,\n      action: 'request_error',\n      message: 'No pude enviar la solicitud porque la autenticación no fue válida.'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    success: false,\n    action: 'request_error',\n    message: body?.message\n      ? `No pude enviar la solicitud. ${body.message}`\n      : 'Hubo un problema al enviar la solicitud.'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        -144
+      ],
+      "id": "0bd2565e-3c1a-4e3a-a882-168c10cc4c30",
+      "name": "Formatear respuesta solicitud"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://hubux.api.ia-academy.com.co/api/reservations/request' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer REEMPLAZAR_CON_SECRETO_SEGURO:' + $json.target_user_id }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  room_id: $json.room_id,\n  start_time: $json.backend_start_time,\n  end_time: $json.backend_end_time,\n  request_message: $json.request_message\n} }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1056,
+        -32
+      ],
+      "id": "132fb86e-a967-4459-a02c-a5c58dcd8334",
+      "name": "Solicitar reserva ocupada"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6ee55144-fd36-4c00-a20c-ad78ee032a76",
+              "leftValue": "={{ $json.owner_telegram_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2192,
+        -160
+      ],
+      "id": "771d3789-bc38-4716-b5d7-8ff549602a80",
+      "name": "Telegram disponible?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  id,\n  name,\n  telegram_id\nFROM users\nWHERE id = {{ $json.from_user_id }}\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1696,
+        -160
+      ],
+      "id": "642542dc-9f47-4bdb-9ffa-d304404a3b4e",
+      "name": "Buscar telegram del dueño",
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Normalizar fechas backend').first().json;\nconst body = $json.body ?? $json;\nconst statusCode = $json.statusCode ?? $json.status ?? null;\n\nconst messageText = [\n  body?.message,\n  body?.error,\n  body?.details,\n  typeof body === 'string' ? body : ''\n].filter(Boolean).join(' | ');\n\nconst normalizedMessage = String(messageText || '').toLowerCase();\n\nconst requestData =\n  body?.transfer ??\n  body?.request ??\n  body?.transfer_request ??\n  body?.data ??\n  null;\n\nconst safeDate = (iso) => {\n  const d = new Date(iso);\n  return isNaN(d.getTime()) ? null : d;\n};\n\nconst formatDate = (iso) => {\n  const d = safeDate(iso);\n  if (!d) return 'Fecha no disponible';\n  return d.toLocaleDateString('es-CO', {\n    timeZone: 'America/Bogota',\n    day: 'numeric',\n    month: 'long',\n    year: 'numeric'\n  });\n};\n\nconst formatTime = (iso) => {\n  const d = safeDate(iso);\n  if (!d) return 'Hora no disponible';\n  return d.toLocaleTimeString('es-CO', {\n    timeZone: 'America/Bogota',\n    hour: 'numeric',\n    minute: '2-digit',\n    hour12: true\n  });\n};\n\n// 1) Primero detectar errores del backend aunque no venga statusCode\nif (\n  body?.error ||\n  (statusCode && (statusCode < 200 || statusCode >= 300))\n) {\n  if (normalizedMessage.includes('already have a pending request')) {\n    return [{\n      json: {\n        success: false,\n        action: 'request_error',\n        message_to_user: 'Ya tienes una solicitud pendiente para ese espacio en ese horario.',\n        error: body?.error ?? body?.message ?? 'Solicitud pendiente existente',\n        raw_response: body\n      }\n    }];\n  }\n\n  if (normalizedMessage.includes('you already own this reservation')) {\n    return [{\n      json: {\n        success: false,\n        action: 'request_error',\n        message_to_user: 'Esa reserva ya te pertenece, así que no necesitas solicitarla.',\n        error: body?.error ?? body?.message ?? 'La reserva ya pertenece al usuario',\n        raw_response: body\n      }\n    }];\n  }\n\n  return [{\n    json: {\n      success: false,\n      action: 'request_error',\n      message_to_user: body?.message\n        ? `No pude enviar la solicitud. ${body.message}`\n        : body?.error\n          ? `No pude enviar la solicitud. ${body.error}`\n          : 'No pude enviar la solicitud de reserva ocupada.',\n      error: body?.error ?? body?.message ?? 'Error desconocido',\n      raw_response: body\n    }\n  }];\n}\n\n// 2) Si no hay transfer real, tampoco es éxito\nif (!requestData || !requestData.id) {\n  return [{\n    json: {\n      success: false,\n      action: 'request_error',\n      message_to_user: 'No pude confirmar que la solicitud se haya creado correctamente.',\n      error: 'La respuesta no contiene transfer válido',\n      raw_response: body\n    }\n  }];\n}\n\n// 3) Éxito real\nreturn [{\n  json: {\n    success: true,\n    action: 'occupied_reservation_requested',\n    request_id: requestData.id ?? null,\n    from_user_id:\n      requestData.from_user_id ??\n      requestData.owner_user_id ??\n      requestData.reservation_owner_id ??\n      null,\n    requester_user_id: original.target_user_id,\n    room_id: original.room_id,\n    room_name: original.room_name,\n    start_time: original.start_time,\n    end_time: original.end_time,\n    request_message: original.request_message,\n    date_text: formatDate(original.start_time),\n    start_text: formatTime(original.start_time),\n    end_text: formatTime(original.end_time),\n    backend_message: body?.message ?? null,\n    message_to_user:\n      `✅ Solicitud enviada exitosamente.\\n\\n📍 Sala: ${original.room_name}\\n📅 Fecha: ${formatDate(original.start_time)}\\n🕒 Hora: ${formatTime(original.start_time)} - ${formatTime(original.end_time)}`,\n    raw_response: body\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        -32
+      ],
+      "id": "0108ec7a-8034-42d6-82b7-03d3c873dd03",
+      "name": "Normalizar respuesta solicitud"
+    },
+    {
+      "parameters": {
+        "jsCode": "const base = $('Normalizar respuesta solicitud').first().json;\nconst owner = items[0]?.json ?? null;\n\nreturn [{\n  json: {\n    ...base,\n    owner_user_id: owner?.id ?? base.from_user_id ?? null,\n    owner_name: owner?.name ?? 'Usuario',\n    owner_telegram_id:\n      owner?.telegram_id !== undefined && owner?.telegram_id !== null\n        ? String(owner.telegram_id)\n        : null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1936,
+        -160
+      ],
+      "id": "86b05b5e-ba3a-45e0-84e2-dca09b11a51e",
+      "name": "Adjuntar dueño telegram"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.owner_telegram_id }}",
+        "text": "={{ `Hola ${$json.owner_name}.\n\nTienes una nueva solicitud para tu reserva:\n\n📍 Sala: ${$json.room_name}\n📅 Fecha: ${$json.date_text}\n🕒 Hora: ${$json.start_text} - ${$json.end_text}\n\n¿Deseas ceder este espacio?` }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Aceptar",
+                    "additionalFields": {
+                      "callback_data": "={{ 'transfer_accept:' + $json.request_id }}"
+                    }
+                  },
+                  {
+                    "text": "❌ Rechazar",
+                    "additionalFields": {
+                      "callback_data": "={{ 'transfer_reject:' + $json.request_id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2480,
+        -304
+      ],
+      "id": "797e6a00-ba6f-4120-87d2-b7f770ba4e45",
+      "name": "Enviar solicitud por Telegram",
+      "webhookId": "91d8ad31-1d29-48e8-91be-5812cfb078be",
+      "credentials": {
+        "telegramApi": {
+          "id": "DHwotNhKcRkYXglH",
+          "name": "prueba reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2c9f7109-0bf7-455a-8b53-c9c4eb534067",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1472,
+        -32
+      ],
+      "id": "6e25c0c0-792d-44ed-8921-7212c9bee09b",
+      "name": "Solicitud exitosa?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    success: false,\n    action: $json.action ?? 'request_error',\n    message_to_user:\n      $json.message_to_user ??\n      $json.message ??\n      'No pude enviar la solicitud de reserva ocupada.',\n    data: null,\n    missing_fields: [],\n    next_action: null,\n    error: $json.error ?? 'Error desconocido'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        64
+      ],
+      "id": "6175deab-e6af-4726-a2dd-f5b1b6b8f43c",
+      "name": "Responder error solicitud"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const d = item.json;\n\n  const toBackendUtcPlain = (value) => {\n    if (!value) return null;\n\n    const raw = String(value).trim();\n\n    // Caso esperado desde el agente:\n    // 2026-04-30T21:00:00-05:00\n    // o 2026-04-30T21:00:00.000-05:00\n    const parsed = new Date(raw);\n\n    if (Number.isNaN(parsed.getTime())) {\n      throw new Error(`Fecha inválida para backend: ${raw}`);\n    }\n\n    // Backend espera UTC plano sin Z ni offset:\n    // 2026-05-01T02:00:00\n    return parsed\n      .toISOString()\n      .replace(/\\.\\d{3}Z$/, '');\n  };\n\n  return {\n    json: {\n      ...d,\n\n      // Mantén las fechas originales para mensajes al usuario\n      user_start_time: d.start_time,\n      user_end_time: d.end_time,\n\n      // Estas son las fechas que deben ir al backend\n      backend_start_time: toBackendUtcPlain(d.start_time),\n      backend_end_time: toBackendUtcPlain(d.end_time),\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        -32
+      ],
+      "id": "4dfac7b0-3d02-4925-b6c7-45bcd37ccd85",
+      "name": "Normalizar fechas backend"
+    },
+    {
+      "parameters": {
+        "content": "## Solicitar reserva ocupada\n\nEste workflow crea una solicitud de cesión cuando el usuario quiere usar una sala que ya está reservada por otra persona.\n\nEntrada esperada:\n- target_user_id\n- room_id\n- room_name\n- start_time\n- end_time\n- request_message\n- confirmed\n\nFlujo general:\nMCP Server → Solicitar reserva ocupada → Validar datos mínimos → Normalizar fechas para backend → POST /api/reservations/request → Buscar dueño de la reserva → Enviar botones por Telegram\n\nPuntos clave:\n- Se usa cuando un horario ya está ocupado y el usuario confirma que quiere solicitar la cesión.\n- El backend identifica la reserva ocupada por room_id, start_time y end_time.\n- Las fechas se convierten al formato esperado por el backend para evitar desfases de zona horaria.\n- Si la solicitud se crea correctamente, notifica al dueño actual con botones de aceptar o rechazar.\n- Si ya existe una solicitud pendiente o no se encuentra reserva ocupada, devuelve un error controlado.\n\nSalida esperada:\n- success\n- action\n- request_id\n- message",
+        "height": 576,
+        "width": 976
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        592,
+        -656
+      ],
+      "typeVersion": 1,
+      "id": "6bedec9b-6884-4e66-87bb-6df2ea2c726e",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar entrada": {
+      "main": [
+        [
+          {
+            "node": "Tiene datos mínimos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tiene datos mínimos?": {
+      "main": [
+        [
+          {
+            "node": "Usuario confirmó cesión?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder dato faltante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuario confirmó cesión?": {
+      "main": [
+        [
+          {
+            "node": "Normalizar fechas backend",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir confirmación cesión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solicitar reserva ocupada": {
+      "main": [
+        [
+          {
+            "node": "Normalizar respuesta solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram disponible?": {
+      "main": [
+        [
+          {
+            "node": "Enviar solicitud por Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear respuesta solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar telegram del dueño": {
+      "main": [
+        [
+          {
+            "node": "Adjuntar dueño telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar respuesta solicitud": {
+      "main": [
+        [
+          {
+            "node": "Solicitud exitosa?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adjuntar dueño telegram": {
+      "main": [
+        [
+          {
+            "node": "Telegram disponible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar solicitud por Telegram": {
+      "main": [
+        [
+          {
+            "node": "Formatear respuesta solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solicitud exitosa?": {
+      "main": [
+        [
+          {
+            "node": "Buscar telegram del dueño",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder error solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar fechas backend": {
+      "main": [
+        [
+          {
+            "node": "Solicitar reserva ocupada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "dc61b35c-cd60-495e-a5b6-2d212d4151b2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "4UJ5z8Zzzi2tohX3",
+  "tags": []
+}

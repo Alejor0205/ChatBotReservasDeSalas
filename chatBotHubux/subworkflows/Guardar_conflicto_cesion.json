@@ -1,0 +1,222 @@
+{
+  "name": "Guardar_conflicto_cesion",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "telegram_chat_id",
+              "type": "number"
+            },
+            {
+              "name": "target_user_id",
+              "type": "number"
+            },
+            {
+              "name": "requested_room_id",
+              "type": "number"
+            },
+            {
+              "name": "requested_room_name"
+            },
+            {
+              "name": "requested_start_time"
+            },
+            {
+              "name": "requested_end_time"
+            },
+            {
+              "name": "conflicting_reservation_id",
+              "type": "number"
+            },
+            {
+              "name": "conflicting_user_id",
+              "type": "number"
+            },
+            {
+              "name": "conflicting_user_name"
+            },
+            {
+              "name": "conflicting_start_time"
+            },
+            {
+              "name": "conflicting_end_time"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "157fa7ea-3cfa-4797-8e10-2c9e7d27a6f6",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const rawInput = item.json || {};\n\n  const input = Object.fromEntries(\n    Object.entries(rawInput).map(([key, value]) => [String(key).trim(), value])\n  );\n\n  const safeJsonParse = (value) => {\n    if (typeof value !== 'string') return value;\n    try {\n      return JSON.parse(value);\n    } catch (error) {\n      return {};\n    }\n  };\n\n  let parsedQuery = {};\n\n  if (input.query !== undefined && input.query !== null) {\n    parsedQuery = safeJsonParse(input.query);\n  }\n\n  if (Array.isArray(parsedQuery)) {\n    parsedQuery = parsedQuery[0] || {};\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'string') {\n    parsedQuery = safeJsonParse(parsedQuery.query);\n  }\n\n  if (parsedQuery && typeof parsedQuery.query === 'object' && parsedQuery.query !== null) {\n    parsedQuery = parsedQuery.query;\n  }\n\n  const queryData = parsedQuery?.data || {};\n  const inputData = input?.data || {};\n\n  const cleanNumber = (value) => {\n    if (value === undefined || value === null || value === '') return null;\n    const n = Number(value);\n    if (!Number.isFinite(n) || n <= 0) return null;\n    return n;\n  };\n\n  const cleanString = (value) => {\n    if (value === undefined || value === null || value === '') return null;\n    return String(value);\n  };\n\n  const telegram_chat_id =\n    cleanNumber(inputData.telegram_chat_id) ??\n    cleanNumber(queryData.telegram_chat_id) ??\n    cleanNumber(input.telegram_chat_id) ??\n    cleanNumber(parsedQuery.telegram_chat_id) ??\n    null;\n\n  const target_user_id =\n    cleanNumber(inputData.target_user_id) ??\n    cleanNumber(queryData.target_user_id) ??\n    cleanNumber(input.target_user_id) ??\n    cleanNumber(parsedQuery.target_user_id) ??\n    null;\n\n  const requested_room_id =\n    cleanNumber(inputData.requested_room_id) ??\n    cleanNumber(queryData.requested_room_id) ??\n    cleanNumber(input.requested_room_id) ??\n    cleanNumber(parsedQuery.requested_room_id) ??\n    null;\n\n  const requested_room_name =\n    cleanString(inputData.requested_room_name) ??\n    cleanString(queryData.requested_room_name) ??\n    cleanString(input.requested_room_name) ??\n    cleanString(parsedQuery.requested_room_name) ??\n    null;\n\n  const requested_start_time =\n    cleanString(inputData.requested_start_time) ??\n    cleanString(queryData.requested_start_time) ??\n    cleanString(input.requested_start_time) ??\n    cleanString(parsedQuery.requested_start_time) ??\n    null;\n\n  const requested_end_time =\n    cleanString(inputData.requested_end_time) ??\n    cleanString(queryData.requested_end_time) ??\n    cleanString(input.requested_end_time) ??\n    cleanString(parsedQuery.requested_end_time) ??\n    null;\n\n  const conflicting_reservation_id =\n    cleanNumber(inputData.conflicting_reservation_id) ??\n    cleanNumber(queryData.conflicting_reservation_id) ??\n    cleanNumber(input.conflicting_reservation_id) ??\n    cleanNumber(parsedQuery.conflicting_reservation_id) ??\n    null;\n\n  const conflicting_user_id =\n    cleanNumber(inputData.conflicting_user_id) ??\n    cleanNumber(queryData.conflicting_user_id) ??\n    cleanNumber(input.conflicting_user_id) ??\n    cleanNumber(parsedQuery.conflicting_user_id) ??\n    null;\n\n  const conflicting_user_name =\n    cleanString(inputData.conflicting_user_name) ??\n    cleanString(queryData.conflicting_user_name) ??\n    cleanString(input.conflicting_user_name) ??\n    cleanString(parsedQuery.conflicting_user_name) ??\n    null;\n\n  const conflicting_start_time =\n    cleanString(inputData.conflicting_start_time) ??\n    cleanString(queryData.conflicting_start_time) ??\n    cleanString(input.conflicting_start_time) ??\n    cleanString(parsedQuery.conflicting_start_time) ??\n    null;\n\n  const conflicting_end_time =\n    cleanString(inputData.conflicting_end_time) ??\n    cleanString(queryData.conflicting_end_time) ??\n    cleanString(input.conflicting_end_time) ??\n    cleanString(parsedQuery.conflicting_end_time) ??\n    null;\n\n  const requiredMissing = [];\n  if (!telegram_chat_id) requiredMissing.push('telegram_chat_id');\n  if (!target_user_id) requiredMissing.push('target_user_id');\n  if (!requested_room_id) requiredMissing.push('requested_room_id');\n  if (!requested_room_name) requiredMissing.push('requested_room_name');\n  if (!requested_start_time) requiredMissing.push('requested_start_time');\n  if (!requested_end_time) requiredMissing.push('requested_end_time');\n  if (!conflicting_reservation_id) requiredMissing.push('conflicting_reservation_id');\n  if (!conflicting_user_id) requiredMissing.push('conflicting_user_id');\n\n  if (requiredMissing.length > 0) {\n    return {\n      json: {\n        success: false,\n        action: 'missing_data',\n        message_to_user: 'No pude preparar la solicitud de cesión porque faltan datos del conflicto.',\n        missing_fields: requiredMissing,\n        error: `Faltan campos: ${requiredMissing.join(', ')}`\n      }\n    };\n  }\n\n  const safeDate = (iso) => {\n    const d = new Date(iso);\n    return isNaN(d.getTime()) ? null : d;\n  };\n\n  const start = safeDate(requested_start_time);\n  const end = safeDate(requested_end_time);\n\n  if (!start || !end) {\n    return {\n      json: {\n        success: false,\n        action: 'invalid_datetime',\n        message_to_user: 'No pude preparar la solicitud de cesión porque la fecha u hora no es válida.',\n        missing_fields: [],\n        error: 'requested_start_time o requested_end_time no son válidos'\n      }\n    };\n  }\n\n  const formatDate = (iso) => {\n    const d = safeDate(iso);\n    if (!d) return 'No disponible';\n    return d.toLocaleDateString('es-CO', {\n      timeZone: 'America/Bogota',\n      day: 'numeric',\n      month: 'long',\n      year: 'numeric'\n    });\n  };\n\n  const formatTime = (iso) => {\n    const d = safeDate(iso);\n    if (!d) return 'No disponible';\n    return d.toLocaleTimeString('es-CO', {\n      timeZone: 'America/Bogota',\n      hour: 'numeric',\n      minute: '2-digit',\n      hour12: true\n    });\n  };\n\n  const conflict = {\n    pending_action: 'request_transfer_from_conflict',\n    telegram_chat_id: telegram_chat_id,\n    target_user_id: target_user_id,\n    requested_room_id: requested_room_id,\n    requested_room_name: requested_room_name,\n    requested_start_time: requested_start_time,\n    requested_end_time: requested_end_time,\n    conflicting_reservation_id: conflicting_reservation_id,\n    conflicting_user_id: conflicting_user_id,\n    conflicting_user_name: conflicting_user_name,\n    conflicting_start_time: conflicting_start_time,\n    conflicting_end_time: conflicting_end_time,\n    date_text: formatDate(requested_start_time),\n    start_text: formatTime(requested_start_time),\n    end_text: formatTime(requested_end_time),\n    created_at: new Date().toISOString()\n  };\n\n  const message_to_user = conflicting_user_name\n    ? `Ese espacio ya está reservado en ese horario por ${conflicting_user_name}.\\n\\nSi quieres, puedo enviarle ahora mismo una solicitud de cesión para ese espacio.\\n\\n¿Quieres que la envíe?`\n    : `Ese espacio ya está reservado en ese horario.\\n\\nSi quieres, puedo enviar ahora mismo una solicitud de cesión a la persona que tiene esa reserva.\\n\\n¿Quieres que la envíe?`;\n\n  return {\n    json: {\n      success: true,\n      telegram_chat_id,\n      redis_key: `hubux:transfer_conflict:${telegram_chat_id}`,\n      redis_value: JSON.stringify(conflict),\n      message_to_user,\n      conflict,\n      missing_fields: [],\n      next_action: 'await_transfer_confirmation',\n      error: null\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "487effb3-7abc-4b2f-bc43-765092fa8218",
+      "name": "Normalizar conflicto"
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "={{ $json.redis_key }}",
+        "value": "={{ $json.redis_value }}",
+        "expire": true,
+        "ttl": 1800
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        640,
+        -128
+      ],
+      "id": "b2fd7ee3-d423-4964-9a4f-2e6f9ee6af4b",
+      "name": "Redis",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Normalizar conflicto').first().json;\n\nif (original.success === false) {\n  return [{\n    json: original\n  }];\n}\n\nreturn [{\n  json: {\n    success: true,\n    action: 'transfer_conflict_saved',\n    message_to_user: original.message_to_user,\n    data: original.conflict ?? null,\n    missing_fields: [],\n    next_action: 'await_transfer_confirmation',\n    error: null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        16
+      ],
+      "id": "1f58ba8d-67cd-4d74-8dc4-bfe70a4b7068",
+      "name": "Respuesta guardar conflicto"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "4d448865-c0dc-4888-b15e-f42d05f12d60",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "bba18f7d-6868-497c-a534-a90e4d8c8478",
+      "name": "Conflicto válido?"
+    },
+    {
+      "parameters": {
+        "content": "## Guardar conflicto cesión\n\nEste workflow guarda temporalmente en Redis la información de una reserva ocupada para que el usuario pueda solicitar su cesión después.\n\nEntrada esperada:\n- telegram_chat_id\n- target_user_id\n- requested_room_id\n- requested_room_name\n- requested_start_time\n- requested_end_time\n- conflicting_reservation_id\n- conflicting_user_id\n- conflicting_user_name\n- conflicting_start_time\n- conflicting_end_time\n\nFlujo general:\nMCP Server → Guardar conflicto cesión → Validar datos mínimos → Guardar conflicto en Redis → Responder confirmación al agente\n\nPuntos clave:\n- Se usa cuando el usuario intenta reservar un espacio ocupado.\n- Permite que, si el usuario responde “sí”, “envíala” o “adelante”, el agente pueda solicitar la cesión sin pedir IDs internos.\n- Guarda la información bajo una key asociada al telegram_chat_id.\n- No crea la solicitud de cesión; solo deja el conflicto preparado.\n- La solicitud real se ejecuta después con Solicitar_cesion / Solicitar reserva ocupada.\n\nSalida esperada:\n- success\n- action\n- pending_transfer_conflict\n- message",
+        "height": 704,
+        "width": 896
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -272,
+        -608
+      ],
+      "typeVersion": 1,
+      "id": "8e2ba77e-5400-4e79-9fa0-6957d2f3dcf5",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar conflicto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar conflicto": {
+      "main": [
+        [
+          {
+            "node": "Conflicto válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis": {
+      "main": [
+        [
+          {
+            "node": "Respuesta guardar conflicto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conflicto válido?": {
+      "main": [
+        [
+          {
+            "node": "Redis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respuesta guardar conflicto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a64e3da1-559f-4c13-9210-c22c57b442e3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "lzXvOCdeEgf516Wy",
+  "tags": []
+}

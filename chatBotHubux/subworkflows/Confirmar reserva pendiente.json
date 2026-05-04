@@ -1,0 +1,890 @@
+{
+  "name": "Confirmar reserva pendiente",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "telegram_chat_id",
+              "type": "number"
+            },
+            {
+              "name": "target_user_id",
+              "type": "number"
+            },
+            {
+              "name": "room_id",
+              "type": "number"
+            },
+            {
+              "name": "room_name"
+            },
+            {
+              "name": "start_time"
+            },
+            {
+              "name": "end_time"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b808fe48-b988-4045-aa8f-6cba818167aa",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.data ?? $json;\n\nconst telegramChatId = raw.telegram_chat_id ?? null;\n\nif (!telegramChatId) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'missing_chat_id',\n        message_to_user: 'No pude confirmar la reserva porque falta el identificador del chat.',\n        error: 'telegram_chat_id es obligatorio'\n      }\n    }\n  ];\n}\n\nreturn [\n  {\n    json: {\n      success: true,\n      telegram_chat_id: telegramChatId,\n      redis_key: `hubux:reservation_draft:${telegramChatId}`\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "549d5ded-a9b9-434f-ac1b-82e691ecbff2",
+      "name": "Normalizar confirmación"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "={{ $json.redis_key }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        640,
+        64
+      ],
+      "id": "ea116dd3-47f2-4b34-a835-99d3539e9d91",
+      "name": "Leer draft Redis",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const base = $('Normalizar confirmación').first().json;\n\nconst draftRaw =\n  $json.value ??\n  $json.data ??\n  $json.result ??\n  $json.output ??\n  $json.propertyName ??\n  null;\n\nif (!draftRaw) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'no_pending_draft',\n        message_to_user: 'No encontré una reserva pendiente de confirmación.',\n        error: 'No existe draft en Redis'\n      }\n    }\n  ];\n}\n\nlet draft;\ntry {\n  draft = typeof draftRaw === 'string' ? JSON.parse(draftRaw) : draftRaw;\n} catch (e) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'invalid_draft',\n        message_to_user: 'Encontré una reserva pendiente, pero no pude interpretarla correctamente.',\n        error: String(e)\n      }\n    }\n  ];\n}\n\nif (draft.pending_action !== 'create_reservation' || draft.awaiting_confirmation !== true) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'invalid_draft_state',\n        message_to_user: 'La reserva pendiente no está en un estado válido para confirmarse.',\n        error: 'Draft no válido para confirmación'\n      }\n    }\n  ];\n}\n\nif (!draft.target_user_id || !draft.room_id || !draft.room_name || !draft.start_time || !draft.end_time) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'incomplete_draft',\n        message_to_user: 'La reserva pendiente no tiene todos los datos necesarios para ejecutarse.',\n        error: 'Draft incompleto'\n      }\n    }\n  ];\n}\n\nreturn [\n  {\n    json: {\n      success: true,\n      telegram_chat_id: base.telegram_chat_id,\n      redis_key: base.redis_key,\n      target_user_id: draft.target_user_id,\n      room_id: draft.room_id,\n      room_name: draft.room_name,\n      start_time: draft.start_time,\n      end_time: draft.end_time,\n      confirmed: true\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        64
+      ],
+      "id": "bd2a8d8c-45d8-4bb0-aa0d-a062427af198",
+      "name": "Preparar payload final"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c6fbf25b-fc07-466d-ab7c-500bc62db319",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1056,
+        64
+      ],
+      "id": "35175d94-85c2-4774-8063-92b126e0280d",
+      "name": "Hay error?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      success: false,\n      action: $json.action ?? 'draft_error',\n      message_to_user: $json.message_to_user ?? 'No pude confirmar la reserva pendiente.',\n      data: null,\n      missing_fields: [],\n      next_action: null,\n      error: $json.error ?? 'Error desconocido'\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        -80
+      ],
+      "id": "72f37cfe-0aeb-4db9-b774-0fc61dabc298",
+      "name": "Responder error draft"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "={{ $json.redis_key }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        240
+      ],
+      "id": "cd8fb028-ab37-4527-9323-d5a7e283c012",
+      "name": "Borrar draft Redis",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const createResult = $json.create_result ?? null;\n\nif (!createResult) {\n  return [\n    {\n      json: {\n        success: false,\n        action: 'missing_create_result',\n        message_to_user: 'La reserva fue creada, pero no pude preparar la respuesta final.',\n        data: null,\n        missing_fields: [],\n        next_action: null,\n        error: 'No existe create_result después de borrar el draft'\n      }\n    }\n  ];\n}\n\nif (createResult.success === false) {\n  return [\n    {\n      json: createResult\n    }\n  ];\n}\n\nreturn [\n  {\n    json: {\n      success: true,\n      action: 'reservation_confirmed_and_created',\n      message_to_user: createResult.message_to_user ?? createResult.message ?? 'La reserva fue creada exitosamente.',\n      data: createResult.data ?? null,\n      missing_fields: [],\n      next_action: null,\n      error: null\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2368,
+        240
+      ],
+      "id": "fef42dcc-6f71-4172-be1b-53ffb78d3544",
+      "name": "Respuesta confirmación final"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cb8bc130-5ce7-411f-b5b4-c84f0c3251d8",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1472,
+        160
+      ],
+      "id": "b287b746-cea7-47a9-9dda-4ae9d214be16",
+      "name": "Crear reserva falló?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      success: false,\n      action: $json.action ?? 'create_reservation_error',\n      message_to_user: $json.message_to_user ?? $json.message ?? 'No pude crear la reserva pendiente.',\n      data: $json.data ?? null,\n      missing_fields: [],\n      next_action: null,\n      error: $json.error ?? 'Error desconocido'\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        48
+      ],
+      "id": "7a42e441-c8ee-4fbb-a3aa-8c0403f0af52",
+      "name": "Responder error creación"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      redis_key: $('Preparar payload final').first().json.redis_key,\n      create_result: $json\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        240
+      ],
+      "id": "376ae87f-3c44-4482-bde4-f65ec4cb16f0",
+      "name": "Preservar resultado creación"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "9bRKuOlyXMt3p7ss",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/9bRKuOlyXMt3p7ss",
+          "cachedResultName": "Crear reserva"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "room_id": "={{$json.room_id}}",
+            "target_user_id": "={{$json.target_user_id}}",
+            "room_name": "={{$json.room_name}}",
+            "start_time": "={{$json.start_time}}",
+            "end_time": "={{$json.end_time}}",
+            "confirmed": "={{$json.confirmed}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "target_user_id",
+              "displayName": "target_user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "room_id",
+              "displayName": "room_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "room_name",
+              "displayName": "room_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "start_time",
+              "displayName": "start_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "end_time",
+              "displayName": "end_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "confirmed",
+              "displayName": "confirmed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "boolean",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1264,
+        160
+      ],
+      "id": "82645e0d-3068-44f9-8da1-de3a53dc6e7c",
+      "name": "Ejecutar workflow Crear reserva"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d349c59c-000f-448e-88fd-f971d3b9d541",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "faac44d9-b630-4e6b-b5bd-11cd8b8e12df",
+      "name": "Hay error en confirmación?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6c2f920e-39c5-4f03-919d-ad90ce002447",
+              "leftValue": "={{ String($json.message_to_user ?? $json.message ?? $json.error ?? '').toLowerCase() }}",
+              "rightValue": "no está disponible",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "c1554a80-deba-4f93-83d9-068c28cb63ec",
+              "leftValue": "={{ String($json.message_to_user ?? $json.message ?? $json.error ?? '').toLowerCase() }}",
+              "rightValue": "ya no está disponible",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1760,
+        32
+      ],
+      "id": "e6544714-4ebb-4720-babf-3db9d4384ffa",
+      "name": "Es conflicto de horario?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  r.id AS conflicting_reservation_id,\n  r.user_id AS conflicting_user_id,\n  u.name AS conflicting_user_name,\n  r.start_time AS conflicting_start_time,\n  r.end_time AS conflicting_end_time\nFROM reservations r\nLEFT JOIN users u ON u.id = r.user_id\nLEFT JOIN reservation_status rs ON rs.id = r.status_id\nWHERE r.room_id = {{ $('Preparar payload final').first().json.room_id }}\n  AND LOWER(COALESCE(rs.name, '')) = 'active'\n  AND r.start_time < ('{{ $('Preparar payload final').first().json.end_time }}'::timestamptz AT TIME ZONE 'UTC')\n  AND r.end_time > ('{{ $('Preparar payload final').first().json.start_time }}'::timestamptz AT TIME ZONE 'UTC')\nORDER BY r.start_time ASC\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2032,
+        -160
+      ],
+      "id": "0bdb606c-57da-457a-8cec-917c8294a824",
+      "name": "Buscar reserva conflictiva",
+      "credentials": {
+        "postgres": {
+          "id": "jCRkeqgaQuB2DbyJ",
+          "name": "Postgres Hubux"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const draft = $('Preparar payload final').first().json;\nconst createError = $('Ejecutar workflow Crear reserva').first().json;\nconst row = items[0]?.json ?? null;\n\nif (!row || !row.conflicting_reservation_id || !row.conflicting_user_id) {\n  return [{\n    json: {\n      success: false,\n      action: 'conflict_not_identified',\n      message_to_user: 'Esa sala ya no está disponible en ese horario. ¿Quieres que revisemos otro horario?',\n      error: 'No pude identificar la reserva conflictiva'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    success: true,\n    telegram_chat_id: draft.telegram_chat_id,\n    target_user_id: draft.target_user_id,\n    requested_room_id: draft.room_id,\n    requested_room_name: draft.room_name,\n    requested_start_time: draft.start_time,\n    requested_end_time: draft.end_time,\n    conflicting_reservation_id: row.conflicting_reservation_id,\n    conflicting_user_id: row.conflicting_user_id,\n    conflicting_user_name: row.conflicting_user_name ?? null,\n    conflicting_start_time: row.conflicting_start_time ?? null,\n    conflicting_end_time: row.conflicting_end_time ?? null,\n    original_create_error: createError\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -160
+      ],
+      "id": "c199f7ed-fbca-4af8-bdec-d031cd9ff5a7",
+      "name": "Normalizar conflicto detectado"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "={{ $('Preparar payload final').first().json.redis_key }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        3008,
+        -240
+      ],
+      "id": "faf0d711-eb28-4d89-9e50-586aed04a86f",
+      "name": "Redis",
+      "credentials": {
+        "redis": {
+          "id": "Lwyh5RCr2Kp7IXNd",
+          "name": "Redis IA Academy"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $('Guardar_conflicto_cesion').first().json;\n\nif (!result) {\n  return [{\n    json: {\n      success: false,\n      action: 'conflict_save_error',\n      message_to_user: 'Esa sala ya no está disponible en ese horario. ¿Quieres que revisemos otro horario?',\n      error: 'No pude leer el resultado de Guardar_conflicto_cesion'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    success: result.success ?? false,\n    action: result.action ?? 'transfer_conflict_saved',\n    message_to_user: result.message_to_user ?? 'Esa sala ya no está disponible en ese horario. ¿Quieres que revisemos otro horario o prefieres que intentemos solicitar la cesión de ese espacio?',\n    data: result.data ?? null,\n    missing_fields: [],\n    next_action: result.next_action ?? 'await_transfer_confirmation',\n    error: result.error ?? null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3216,
+        -240
+      ],
+      "id": "1ba2e6dd-789a-4940-8314-b0ca47e2e494",
+      "name": "Responder conflicto guardado"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "lzXvOCdeEgf516Wy",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/lzXvOCdeEgf516Wy",
+          "cachedResultName": "Guardar_conflicto_cesion"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telegram_chat_id": "={{ $json.telegram_chat_id }}",
+            "target_user_id": "={{ $json.target_user_id }}",
+            "requested_room_id": "={{ $json.requested_room_id }}",
+            "requested_room_name": "={{ $json.requested_room_name }}",
+            "requested_start_time": "={{ $json.requested_start_time}}",
+            "requested_end_time": "={{ $json.requested_end_time }}",
+            "conflicting_reservation_id": "={{ $json.conflicting_reservation_id }}",
+            "conflicting_user_id": "={{ $json.conflicting_user_id }}",
+            "conflicting_user_name": "={{ $json.conflicting_user_name }}",
+            "conflicting_start_time": "={{ $json.conflicting_start_time }}",
+            "conflicting_end_time": "={{ $json.conflicting_end_time }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telegram_chat_id",
+              "displayName": "telegram_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "target_user_id",
+              "displayName": "target_user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "requested_room_id",
+              "displayName": "requested_room_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "requested_room_name",
+              "displayName": "requested_room_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "requested_start_time",
+              "displayName": "requested_start_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "requested_end_time",
+              "displayName": "requested_end_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conflicting_reservation_id",
+              "displayName": "conflicting_reservation_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "conflicting_user_id",
+              "displayName": "conflicting_user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "conflicting_user_name",
+              "displayName": "conflicting_user_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conflicting_start_time",
+              "displayName": "conflicting_start_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "conflicting_end_time",
+              "displayName": "conflicting_end_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        2800,
+        -240
+      ],
+      "id": "42211ec8-a5d1-44be-81b4-08e32b94ce01",
+      "name": "Guardar_conflicto_cesion"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6ef62126-6e48-4b63-871d-f99bbe566807",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2448,
+        -160
+      ],
+      "id": "b9b17d44-bba8-449d-b379-cc132f78327c",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "content": "## Confirmar reserva pendiente\n\nEste workflow confirma una reserva que previamente fue guardada como borrador temporal.\n\nEntrada esperada:\n- telegram_chat_id\n\nFlujo general:\nMCP Server → Confirmar reserva pendiente → Leer borrador en Redis → Validar datos → Crear reserva final → Limpiar borrador → Responder resultado\n\nPuntos clave:\n- Se ejecuta cuando el usuario confirma con mensajes como “sí”, “confirmado” o “hazlo”.\n- Recupera el borrador guardado usando el telegram_chat_id.\n- No reconstruye la reserva desde cero; usa los datos ya preparados.\n- Antes de crear la reserva final, debe validar que el borrador siga existiendo y sea válido.\n- Si la reserva se confirma correctamente, elimina el borrador pendiente.\n- Si no hay borrador o ocurre un error, devuelve un mensaje controlado.\n\nSalida esperada:\n- success\n- action\n- reservation\n- message",
+        "height": 464,
+        "width": 1248
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        864,
+        -704
+      ],
+      "typeVersion": 1,
+      "id": "927319b5-57cc-4ff1-a7ac-7e9742325c7c",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalizar confirmación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar confirmación": {
+      "main": [
+        [
+          {
+            "node": "Hay error en confirmación?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer draft Redis": {
+      "main": [
+        [
+          {
+            "node": "Preparar payload final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar payload final": {
+      "main": [
+        [
+          {
+            "node": "Hay error?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay error?": {
+      "main": [
+        [
+          {
+            "node": "Responder error draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ejecutar workflow Crear reserva",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Borrar draft Redis": {
+      "main": [
+        [
+          {
+            "node": "Respuesta confirmación final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear reserva falló?": {
+      "main": [
+        [
+          {
+            "node": "Es conflicto de horario?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preservar resultado creación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preservar resultado creación": {
+      "main": [
+        [
+          {
+            "node": "Borrar draft Redis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar workflow Crear reserva": {
+      "main": [
+        [
+          {
+            "node": "Crear reserva falló?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay error en confirmación?": {
+      "main": [
+        [
+          {
+            "node": "Responder error draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leer draft Redis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es conflicto de horario?": {
+      "main": [
+        [
+          {
+            "node": "Buscar reserva conflictiva",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder error creación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar reserva conflictiva": {
+      "main": [
+        [
+          {
+            "node": "Normalizar conflicto detectado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar conflicto detectado": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis": {
+      "main": [
+        [
+          {
+            "node": "Responder conflicto guardado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar_conflicto_cesion": {
+      "main": [
+        [
+          {
+            "node": "Redis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Guardar_conflicto_cesion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder error creación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "40596f82-8fcf-4c8b-a1ea-6f8f75c26896",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3a4d4eef13e009ac0ebd6da4b851d716ba40bbe7e0c3e179bdb375a3f60828f1"
+  },
+  "id": "y3XD1CHYclBcK5Ed",
+  "tags": []
+}
